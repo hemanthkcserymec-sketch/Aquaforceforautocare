@@ -1,40 +1,26 @@
 /**
  * =========================================================================
- * AMEC AQUAFORCE - UNIFIED GOOGLE SPREADSHEET WEBHOOK SCRIPT
+ * AMEC AQUAFORCE - UNIFIED GOOGLE SPREADSHEET WEBHOOK SCRIPT (HEADER-AWARE)
  * =========================================================================
  * Routes all incoming website events into a SINGLE Main Google Spreadsheet
  * across 3 dedicated tabs (worksheets):
- * 
+ *
  * 1. "SignUp Sheet"         -> Verified Customer OTP Leads & Newsletter signups
  * 2. "Bulk Inquiry Sheet"   -> B2B / Bulk Purchase enquiries
  * 3. "Order Received Sheet" -> Completed Purchases, Payments, Invoices & Tracking
- * =========================================================================
- * 
- * SETUP INSTRUCTIONS:
- * 1. Create ONE new Google Spreadsheet in your Google Drive (e.g., named
- *    "AMEC Aquaforce - Retail (Autocare)" or "AMEC Aquaforce - Commercial (Gig Workers)").
- * 2. In that Google Spreadsheet menu, go to: Extensions -> Apps Script.
- * 3. Delete any default code in Code.gs, paste this entire file, and click Save (💾).
- * 4. Click the blue "Deploy" button at top right -> "New deployment".
- * 5. Select type: "Web app".
- * 6. Set Description: "Aquaforce Unified Webhook".
- * 7. Set "Execute as": "Me" (your email).
- * 8. Set "Who has access": "Anyone" (crucial so the website can post data).
- * 9. Click "Deploy", authorize Google permissions, and copy the Web App URL.
- *    (e.g., https://script.google.com/macros/s/.../exec)
- * 10. Paste this single URL into your website environment variable:
- *     GOOGLE_SHEET_MAIN_URL="https://script.google.com/macros/s/.../exec"
+ *
+ * Unlike fragile index-only scripts, this version reads Row 1 headers on each
+ * tab and aligns values by header name automatically—so reordering or adding
+ * columns in Google Sheets never misaligns incoming rows.
  * =========================================================================
  */
 
-// Tab Names inside the single Main Spreadsheet
 var TAB_NAMES = {
   SIGNUPS: "SignUp Sheet",
   ENQUIRIES: "Bulk Inquiry Sheet",
   PURCHASES: "Order Received Sheet"
 };
 
-// Column Headers for each tab
 var HEADERS = {
   SIGNUPS: [
     "Timestamp",
@@ -78,11 +64,15 @@ var HEADERS = {
   ]
 };
 
-/**
- * Handle GET requests (Health check and status)
- */
 function doGet(e) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var purchaseHeaders = [];
+  if (ss) {
+    var ps = ss.getSheetByName(TAB_NAMES.PURCHASES);
+    if (ps && ps.getLastRow() >= 1 && ps.getLastColumn() >= 1) {
+      purchaseHeaders = ps.getRange(1, 1, 1, ps.getLastColumn()).getValues()[0];
+    }
+  }
   return ContentService.createTextOutput(JSON.stringify({
     status: "OK",
     message: "Aquaforce Unified Google Sheets Webhook is Active",
@@ -91,16 +81,14 @@ function doGet(e) {
       TAB_NAMES.SIGNUPS,
       TAB_NAMES.ENQUIRIES,
       TAB_NAMES.PURCHASES
-    ]
+    ],
+    purchaseHeaders: purchaseHeaders
   })).setMimeType(ContentService.MimeType.JSON);
 }
 
-/**
- * Handle incoming POST requests from the website
- */
 function doPost(e) {
   var lock = LockService.getScriptLock();
-  lock.tryLock(15000); // 15-second mutex to prevent concurrency issues
+  lock.tryLock(15000);
 
   try {
     var rawData = e && e.postData && e.postData.contents ? e.postData.contents : null;
@@ -118,7 +106,6 @@ function doPost(e) {
 
     var targetType = (data.type || "").toUpperCase();
 
-    // Determine target tab if type was not explicitly passed
     if (!targetType) {
       if (data.orderId || data.paymentId || data.advanceAmount !== undefined) {
         targetType = "PURCHASE";
@@ -134,45 +121,17 @@ function doPost(e) {
     var resultMessage = "";
 
     // -------------------------------------------------------------
-    // 1. ORDER RECEIVED (Purchases & Checkouts)
+    // 1. ORDER RECEIVED (Header-Aware Alignment)
     // -------------------------------------------------------------
     if (targetType === "PURCHASE" || targetType === "PURCHASES" || targetType === "ORDER") {
       var purchaseSheet = getOrCreateTab(ss, TAB_NAMES.PURCHASES, HEADERS.PURCHASES, "#0066cc");
-
-      var altPhone = data.alternatePhone || data.altPhone || "N/A";
-      var waybill = data.waybill || data.delhiveryWaybill || data.shiprocketWaybill || "PENDING";
-      var cleanPincode = data.pincode ? "'" + String(data.pincode) : "N/A";
-      var cleanPhone = data.phone ? "'" + String(data.phone) : "N/A";
-      var cleanAltPhone = (altPhone && altPhone !== "N/A") ? "'" + String(altPhone) : "N/A";
-
-      purchaseSheet.appendRow([
-        timestamp,
-        data.orderId || "N/A",
-        data.paymentId || "N/A",
-        data.paymentMethod || "Full Online Payment",
-        data.product || "Cordless AquaForce 1400",
-        Number(data.quantity) || 1,
-        data.amount !== undefined && data.amount !== "" ? Number(data.amount) : "",
-        data.advanceAmount !== undefined && data.advanceAmount !== "" ? Number(data.advanceAmount) : 0,
-        data.codBalance !== undefined && data.codBalance !== "" ? Number(data.codBalance) : 0,
-        data.fullName || "N/A",
-        cleanPhone,
-        cleanAltPhone,
-        data.email || "N/A",
-        data.deliveryAddress || "N/A",
-        data.city || "N/A",
-        data.state || "N/A",
-        cleanPincode,
-        data.gstNumber || "N/A",
-        waybill,
-        data.status || "CONFIRMED"
-      ]);
-
+      var purchaseRow = buildPurchaseRowByHeaders(purchaseSheet, data, timestamp);
+      purchaseSheet.appendRow(purchaseRow);
       resultMessage = "Recorded in " + TAB_NAMES.PURCHASES;
     }
 
     // -------------------------------------------------------------
-    // 1B. UPDATE_WAYBILL (Courier Webhook / Manual Tracking Sync)
+    // 1B. UPDATE_WAYBILL (Header-Aware Column Update)
     // -------------------------------------------------------------
     else if (targetType === "UPDATE_WAYBILL") {
       var updateSheet = getOrCreateTab(ss, TAB_NAMES.PURCHASES, HEADERS.PURCHASES, "#0066cc");
@@ -182,15 +141,24 @@ function doPost(e) {
       var updated = false;
 
       if (targetIds.length > 0 && updateSheet.getLastRow() > 1) {
+        var lastCol = Math.max(updateSheet.getLastColumn(), HEADERS.PURCHASES.length);
+        var headerRow = updateSheet.getRange(1, 1, 1, lastCol).getValues()[0];
+        var orderIdCol = findHeaderColIndex(headerRow, ["order id", "order_id", "order no", "invoice"]) ;
+        var waybillCol = findHeaderColIndex(headerRow, ["waybill", "awb", "tracking"]);
+        var statusCol = findHeaderColIndex(headerRow, ["order status", "status"]);
+        if (orderIdCol === -1) orderIdCol = 1;
+        if (waybillCol === -1) waybillCol = 18;
+        if (statusCol === -1) statusCol = 19;
+
         var rows = updateSheet.getDataRange().getValues();
         for (var r = rows.length - 1; r >= 1; r--) {
-          var rowOrderId = String(rows[r][1] || "").trim();
+          var rowOrderId = String(rows[r][orderIdCol] || "").trim();
           if (targetIds.indexOf(rowOrderId) !== -1) {
-            if (newWaybill) {
-              updateSheet.getRange(r + 1, 19).setValue(newWaybill);
+            if (newWaybill && waybillCol >= 0) {
+              updateSheet.getRange(r + 1, waybillCol + 1).setValue(newWaybill);
             }
-            if (newStatus) {
-              updateSheet.getRange(r + 1, 20).setValue(newStatus);
+            if (newStatus && statusCol >= 0) {
+              updateSheet.getRange(r + 1, statusCol + 1).setValue(newStatus);
             }
             updated = true;
             break;
@@ -213,7 +181,6 @@ function doPost(e) {
       targetType === "ENQUIRIES"
     ) {
       var enquirySheet = getOrCreateTab(ss, TAB_NAMES.ENQUIRIES, HEADERS.ENQUIRIES, "#0d9488");
-
       var notesVal = data.notesSummary || data.notes || (data.purchaseTimeline ? "Plan: " + data.purchaseTimeline + " | Type: " + (data.customerType || "N/A") : "N/A");
       var cleanInquiryPhone = data.phone ? "'" + String(data.phone) : "N/A";
 
@@ -266,9 +233,123 @@ function doPost(e) {
   }
 }
 
-/**
- * Helper to get an existing tab or create and format it with headers
- */
+function buildPurchaseRowByHeaders(sheet, data, timestamp) {
+  var altPhone = data.alternatePhone || data.altPhone || "N/A";
+  var waybill = data.waybill || data.delhiveryWaybill || data.shiprocketWaybill || "PENDING";
+  var cleanPincode = data.pincode ? "'" + String(data.pincode) : "N/A";
+  var cleanPhone = data.phone ? "'" + String(data.phone) : "N/A";
+  var cleanAltPhone = (altPhone && altPhone !== "N/A") ? "'" + String(altPhone) : "N/A";
+  var amountVal = data.amount !== undefined && data.amount !== "" ? Number(data.amount) : "";
+  var advanceVal = data.advanceAmount !== undefined && data.advanceAmount !== "" ? Number(data.advanceAmount) : 0;
+  var codBalVal = data.codBalance !== undefined && data.codBalance !== "" ? Number(data.codBalance) : 0;
+  var codFeeVal = data.codFee !== undefined && data.codFee !== "" ? Number(data.codFee) : 0;
+
+  var lastCol = sheet.getLastColumn();
+  if (lastCol <= 0) {
+    return [
+      timestamp,
+      data.orderId || "N/A",
+      data.paymentId || "N/A",
+      data.paymentMethod || "Full Online Payment",
+      data.product || "Cordless AquaForce 1400",
+      Number(data.quantity) || 1,
+      amountVal,
+      advanceVal,
+      codBalVal,
+      data.fullName || "N/A",
+      cleanPhone,
+      cleanAltPhone,
+      data.email || "N/A",
+      data.deliveryAddress || "N/A",
+      data.city || "N/A",
+      data.state || "N/A",
+      cleanPincode,
+      data.gstNumber || "N/A",
+      waybill,
+      data.status || "CONFIRMED"
+    ];
+  }
+
+  var headerRow = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  var row = [];
+  var hasWord = function(text, word) {
+    return new RegExp("(^|[^a-z0-9])" + word + "([^a-z0-9]|$)").test(text);
+  };
+  for (var i = 0; i < headerRow.length; i++) {
+    var h = String(headerRow[i] || "").toLowerCase().trim();
+    if (!h) {
+      row.push("");
+    } else if (h.indexOf("timestamp") !== -1 || h.indexOf("date") !== -1 || hasWord(h, "time")) {
+      row.push(timestamp);
+    } else if (h.indexOf("checkout") !== -1) {
+      row.push(data.checkoutOrderId || data.orderId || "N/A");
+    } else if (h.indexOf("order id") !== -1 || h === "order" || h.indexOf("order no") !== -1 || h.indexOf("invoice") !== -1) {
+      row.push(data.orderId || "N/A");
+    } else if (h.indexOf("payment id") !== -1 || h.indexOf("transaction") !== -1 || hasWord(h, "txn")) {
+      row.push(data.paymentId || "N/A");
+    } else if (h.indexOf("payment method") !== -1 || h.indexOf("payment mode") !== -1 || hasWord(h, "method") || hasWord(h, "mode")) {
+      row.push(data.paymentMethod || "Full Online Payment");
+    } else if (h.indexOf("payment status") !== -1) {
+      row.push(data.paymentStatus || data.status || "PAID");
+    } else if (h.indexOf("product") !== -1 || h.indexOf("item") !== -1) {
+      row.push(data.product || "Cordless AquaForce 1400");
+    } else if (hasWord(h, "qty") || h.indexOf("quantity") !== -1) {
+      row.push(Number(data.quantity) || 1);
+    } else if (h.indexOf("advance") !== -1) {
+      row.push(advanceVal);
+    } else if (h.indexOf("cod fee") !== -1) {
+      row.push(codFeeVal);
+    } else if (h.indexOf("cod balance") !== -1 || h.indexOf("balance due") !== -1 || h.indexOf("balance") !== -1 || hasWord(h, "due")) {
+      row.push(codBalVal);
+    } else if (h.indexOf("total") !== -1 || h.indexOf("amount") !== -1 || h.indexOf("price") !== -1) {
+      row.push(amountVal);
+    } else if (h.indexOf("customer type") !== -1 || h.indexOf("segment") !== -1) {
+      row.push(data.customerType || "Retail");
+    } else if (h.indexOf("customer name") !== -1 || h.indexOf("full name") !== -1 || h === "customer" || h === "name") {
+      row.push(data.fullName || "N/A");
+    } else if (h.indexOf("alternate") !== -1 || hasWord(h, "alt") || h.indexOf("secondary") !== -1) {
+      row.push(cleanAltPhone);
+    } else if (h.indexOf("phone") !== -1 || h.indexOf("mobile") !== -1 || h.indexOf("contact") !== -1) {
+      row.push(cleanPhone);
+    } else if (h.indexOf("email") !== -1) {
+      row.push(data.email || "N/A");
+    } else if (h.indexOf("address") !== -1) {
+      row.push(data.deliveryAddress || "N/A");
+    } else if (hasWord(h, "city") || h.indexOf("district") !== -1) {
+      row.push(data.city || "N/A");
+    } else if (hasWord(h, "state")) {
+      row.push(data.state || "N/A");
+    } else if (h.indexOf("pincode") !== -1 || h.indexOf("postal") !== -1 || hasWord(h, "pin") || hasWord(h, "zip")) {
+      row.push(cleanPincode);
+    } else if (hasWord(h, "gst") || h.indexOf("gstin") !== -1 || h.indexOf("gst number") !== -1) {
+      row.push(data.gstNumber || "N/A");
+    } else if (h.indexOf("courier") !== -1 || h.indexOf("carrier") !== -1 || h.indexOf("partner") !== -1) {
+      row.push(data.courier || "Delhivery");
+    } else if (h.indexOf("shiprocket") !== -1) {
+      row.push(data.shiprocketWaybill || "");
+    } else if (h.indexOf("waybill") !== -1 || h.indexOf("tracking") !== -1 || hasWord(h, "awb") || h.indexOf("delhivery") !== -1) {
+      row.push(waybill);
+    } else if (h.indexOf("status") !== -1) {
+      row.push(data.status || "CONFIRMED");
+    } else {
+      row.push("");
+    }
+  }
+  return row;
+}
+
+function findHeaderColIndex(headerRow, keywords) {
+  for (var i = 0; i < headerRow.length; i++) {
+    var h = String(headerRow[i] || "").toLowerCase().trim();
+    for (var k = 0; k < keywords.length; k++) {
+      if (h.indexOf(keywords[k]) !== -1) {
+        return i;
+      }
+    }
+  }
+  return -1;
+}
+
 function getOrCreateTab(spreadsheet, tabName, headers, headerColor) {
   var sheet = spreadsheet.getSheetByName(tabName);
   if (!sheet) {
@@ -278,9 +359,6 @@ function getOrCreateTab(spreadsheet, tabName, headers, headerColor) {
   return sheet;
 }
 
-/**
- * Formats table header row with custom brand color and frozen top row
- */
 function setupHeaders(sheet, headers, headerColor) {
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(headers);
