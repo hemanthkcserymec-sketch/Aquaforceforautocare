@@ -164,7 +164,12 @@ function AccountDashboardContent() {
   useEffect(() => {
     if (queryOrderId && orders.length > 0) {
       setActiveTab("orders");
-      const found = orders.find((o) => o.id === queryOrderId);
+      const found = orders.find(
+        (o) =>
+          o.id === queryOrderId ||
+          o.invoiceNumber === queryOrderId ||
+          o.payment?.invoiceNumber === queryOrderId
+      );
       if (found) {
         setSelectedOrderForTracking(found);
       }
@@ -402,12 +407,14 @@ function AccountDashboardContent() {
   // Filtered orders
   const filteredOrders = orders.filter((o) => {
     const orderId = o?.id || "";
+    const invoiceNum = o?.invoiceNumber || o?.payment?.invoiceNumber || "";
     const waybill = o?.fulfillment?.waybill || "";
     const firstProductName = o?.items?.[0]?.productName || "";
     const paymentMethod = o?.payment?.method || "";
 
     const matchesSearch =
       orderId.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      invoiceNum.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (waybill && waybill.toLowerCase().includes(searchQuery.toLowerCase())) ||
       (firstProductName && firstProductName.toLowerCase().includes(searchQuery.toLowerCase()));
 
@@ -865,6 +872,8 @@ function AccountDashboardContent() {
                     totalAmountInINR: 37999,
                   };
                   const isCod = order.payment?.method === "COD_ADVANCE";
+                  const displayOrderId =
+                    order.invoiceNumber || order.payment?.invoiceNumber || order.id;
                   const waybill = order.fulfillment?.waybill;
                   const isYellow = item.color?.toLowerCase() === "yellow";
                   const productImg = isYellow
@@ -880,14 +889,14 @@ function AccountDashboardContent() {
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 text-xs font-open-sans">
                         <div className="flex items-center gap-2">
                           <span className="font-montserrat font-bold text-slate-900 tracking-wide text-xs sm:text-sm">
-                            {order.id}
+                            {displayOrderId}
                           </span>
                           <button
-                            onClick={() => handleCopy(order.id)}
+                            onClick={() => handleCopy(displayOrderId)}
                             className="text-slate-400 hover:text-slate-700 p-1 rounded transition-colors cursor-pointer"
                             title="Copy Order ID"
                           >
-                            {copiedId === order.id ? (
+                            {copiedId === displayOrderId ? (
                               <Check size={12} className="text-emerald-600" />
                             ) : (
                               <Copy size={12} />
@@ -1703,7 +1712,7 @@ function AccountDashboardContent() {
                                 </span>
                               </div>
                               <div className="text-[11px] text-slate-500 font-open-sans mt-1 flex items-center gap-2 flex-wrap">
-                                <span>Order #{order.id}</span>
+                                <span>Order #{order.invoiceNumber || order.payment?.invoiceNumber || order.id}</span>
                                 {orderTotal > 0 && (
                                   <>
                                     <span>•</span>

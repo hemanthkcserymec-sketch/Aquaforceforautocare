@@ -6,7 +6,8 @@ export async function POST(
   req: Request,
   props: { params: Promise<{ id: string }> }
 ) {
-  const { id: orderId } = await props.params;
+  const { id: rawOrderId } = await props.params;
+  const orderId = rawOrderId ? decodeURIComponent(rawOrderId) : "";
   try {
     // 1. Authorize via ADMIN_API_KEY
     const adminKey = process.env.ADMIN_API_KEY;

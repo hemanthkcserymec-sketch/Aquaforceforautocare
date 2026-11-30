@@ -3,7 +3,7 @@ import crypto from "crypto";
 import Razorpay from "razorpay";
 import { orderStore } from "@/lib/orderStore";
 import { executeOrderFulfillment } from "@/lib/fulfillment";
-import { generateAndSendRazorpayInvoice } from "@/lib/razorpayInvoiceService";
+import { ensureOrderInvoiceNumber } from "@/lib/orderSequence";
 
 export async function POST(req: Request) {
   try {
@@ -118,13 +118,14 @@ export async function POST(req: Request) {
         }
 
         const notes = fetchedRzpOrder?.notes || fetchedPayment?.notes || {};
+        const locParts = String(notes.customerLocation || "").split("|").map((s: string) => s.trim());
         const fallbackName = body.customer?.fullName || notes.customerName || "";
         const fallbackPhone = body.customer?.phone || notes.customerPhone || (fetchedPayment?.contact ? fetchedPayment.contact.replace(/\D/g, "").slice(-10) : "");
         const fallbackEmail = body.customer?.email || notes.customerEmail || fetchedPayment?.email || "";
         const fallbackAddress = body.customer?.deliveryAddress || body.customer?.shippingAddress || notes.customerAddress || notes.deliveryAddress || "";
-        const fallbackCity = body.customer?.city || notes.customerCity || notes.city || "";
-        const fallbackState = body.customer?.state || notes.customerState || notes.state || "";
-        const fallbackPincode = body.customer?.pincode || notes.customerPincode || notes.pincode || "";
+        const fallbackCity = body.customer?.city || notes.customerCity || locParts[0] || notes.city || "";
+        const fallbackState = body.customer?.state || notes.customerState || locParts[1] || notes.state || "";
+        const fallbackPincode = body.customer?.pincode || notes.customerPincode || locParts[2] || notes.pincode || "";
         const fallbackId = notes.promecOrderId || orderId || (rzpOrderId ? `PROMEC-ORD-${rzpOrderId}` : `PROMEC-ORD-${Date.now()}`);
 
         const amountPaise = Number(fetchedRzpOrder?.amount || fetchedPayment?.amount || 0);
@@ -141,6 +142,8 @@ export async function POST(req: Request) {
             fullName: fallbackName,
             phone: fallbackPhone,
             email: fallbackEmail,
+            altPhone: notes.customerAltPhone || body.customer?.altPhone || undefined,
+            gstNumber: notes.customerGst || body.customer?.gstNumber || undefined,
             shippingAddress: fallbackAddress,
             city: fallbackCity,
             state: fallbackState,
@@ -199,14 +202,23 @@ export async function POST(req: Request) {
 
     const activeRzpOrderId = rzpOrderId || order.payment.razorpayOrderId;
 
-    // Check if order was already confirmed (e.g. by Webhook)
+    // Check if order was already confirmed (e.g. by Webhook); recover missed channels if needed
     if (order.orderStatus === "confirmed" && order.payment.status === "captured") {
+      const invoiceNumber = await ensureOrderInvoiceNumber(order.id);
+      let waybill = order.fulfillment?.waybill || "";
+      let shipmentId = order.fulfillment?.shipmentId || "";
+      if (!order.fulfillment?.googleSheetSynced || !order.fulfillment?.invoiceEmailSent) {
+        const res = await executeOrderFulfillment(order.id);
+        waybill = res.waybill || waybill;
+        shipmentId = res.shipmentId || shipmentId;
+      }
       return NextResponse.json({
         success: true,
         orderId: order.id,
+        invoiceNumber,
         paymentId: order.payment.razorpayPaymentId || "",
-        waybill: order.fulfillment?.waybill || "",
-        shipmentId: order.fulfillment?.shipmentId || "",
+        waybill,
+        shipmentId,
       });
     }
 
@@ -293,10 +305,13 @@ export async function POST(req: Request) {
           }
 
           if (paymentDetails.status === "captured") {
+            const invoiceNumber = await ensureOrderInvoiceNumber(order.id);
             await orderStore.updateOrder(order.id, {
+              invoiceNumber,
               orderStatus: "confirmed",
               payment: {
                 ...order.payment,
+                invoiceNumber,
                 status: "captured",
                 mode: paymentDetails.method?.toUpperCase() || "UPI",
                 razorpayPaymentId: paymentDetails.id,
@@ -309,6 +324,7 @@ export async function POST(req: Request) {
             return NextResponse.json({
               success: true,
               orderId: order.id,
+              invoiceNumber: fulfillmentResult.invoiceNumber || invoiceNumber,
               paymentId: paymentDetails.id,
               waybill: fulfillmentResult.waybill || order.fulfillment.waybill || "",
               shipmentId: fulfillmentResult.shipmentId || order.fulfillment.shipmentId || "",
@@ -441,37 +457,25 @@ export async function POST(req: Request) {
       );
     }
 
-    // 4. Update Promec Order State (including subvention metrics if No-Cost EMI offer was applied)
+    // 4. Allocate Sequential Invoice Number & Update Promec Order State
+    const invoiceNumber = await ensureOrderInvoiceNumber(order.id);
     const discountInPaise = Number(paymentDetails?.discount || 0);
     const discountInINR = Math.round(discountInPaise / 100);
     const grossAmountInINR = Math.round(order.payment.amountRequiredInPaise / 100);
     const netSettlementInINR = grossAmountInINR - discountInINR;
 
-    // Auto-create & dispatch Paid Razorpay Invoice directly via Razorpay Email & SMS
-    let invoiceResult: { invoiceId: string; invoiceUrl: string } | null = null;
-    if (!order.payment?.razorpayInvoiceId) {
-      invoiceResult = await generateAndSendRazorpayInvoice({
-        order,
-        paymentId: razorpayPaymentId,
-      });
-    }
-
     await orderStore.updateOrder(order.id, {
+      invoiceNumber,
       orderStatus: "confirmed",
       payment: {
         ...order.payment,
+        invoiceNumber,
         status: "captured",
         mode: paymentDetails.method?.toUpperCase() || order.payment.mode,
         razorpayPaymentId,
         razorpaySignature,
         amountPaidInPaise: order.payment.amountRequiredInPaise,
         capturedAt: new Date().toISOString(),
-        ...(invoiceResult
-          ? {
-              razorpayInvoiceId: invoiceResult.invoiceId,
-              razorpayInvoiceUrl: invoiceResult.invoiceUrl,
-            }
-          : {}),
         ...(discountInINR > 0
           ? {
               subventionDiscountInINR: discountInINR,
@@ -482,12 +486,13 @@ export async function POST(req: Request) {
       },
     });
 
-    // 5. Run Idempotent Fulfillment Pipeline
+    // 5. Run Idempotent Fulfillment Pipeline (Sheet, Delhivery, Tax Invoice + Email, WhatsApp, SMS)
     const fulfillmentResult = await executeOrderFulfillment(order.id);
 
     return NextResponse.json({
       success: true,
       orderId: order.id,
+      invoiceNumber: fulfillmentResult.invoiceNumber || invoiceNumber,
       paymentId: razorpayPaymentId,
       waybill: fulfillmentResult.waybill || order.fulfillment.waybill || "",
       shipmentId: fulfillmentResult.shipmentId || order.fulfillment.shipmentId || "",

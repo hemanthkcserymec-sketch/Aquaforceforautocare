@@ -45,7 +45,7 @@ export default function RazorpayInvoiceSheet({ invoice, className = "" }: Razorp
         <div className="flex items-start gap-3.5">
           <div className="relative w-11 h-11 shrink-0 pt-0.5">
             <Image
-              src="/images/amec-shield-logo.webp"
+              src="/aquaforceforautocare/images/amec-shield-logo.webp"
               alt="AMEC Mobility"
               width={44}
               height={44}
@@ -70,7 +70,7 @@ export default function RazorpayInvoiceSheet({ invoice, className = "" }: Razorp
         <div className="flex flex-col items-end shrink-0">
           <div className="relative w-28 h-7">
             <Image
-              src="/images/razorpay-logo.svg"
+              src="/aquaforceforautocare/images/razorpay-logo.svg"
               alt="Razorpay"
               fill
               className="object-contain object-right"

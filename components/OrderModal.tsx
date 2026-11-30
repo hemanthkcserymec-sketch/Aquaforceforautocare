@@ -1604,10 +1604,11 @@ export default function OrderModal({
   });
 
 
-  // 10% Cash on Delivery calculations
-  const advanceAmount = Math.floor(totalPrice * 0.10);
+  // 10% Cash on Delivery calculations (matches lib/pricing.ts)
   const codFee = 149;
-  const codBalance = totalPrice - advanceAmount + codFee;
+  const codGrandTotal = totalPrice + codFee;
+  const advanceAmount = Math.round(codGrandTotal * 0.10);
+  const codBalance = codGrandTotal - advanceAmount;
   const payableAmount = paymentMethod === "10_PERCENT_COD" ? advanceAmount : totalPrice;
 
   const handleShareReferral = () => {
@@ -2589,7 +2590,9 @@ interface CheckoutSubmitOptions {
           const methodLabel = isEmi
             ? `EMI on Card (${selectedEmiBankObj?.name || "Bank"} - ${selectedTenure} Months)`
             : "Credit/Debit Card";
-          window.location.href = `${targetThankYou}?payment_id=${encodeURIComponent(payId)}&order_id=${encodeURIComponent(orderData.orderId || orderData.id)}&amount=${encodeURIComponent(totalPrice)}&total_amount=${encodeURIComponent(totalPrice)}&name=${encodeURIComponent(customerFullName)}&phone=${encodeURIComponent(formData.phone)}&method=${encodeURIComponent(methodLabel)}${verifyData.waybill ? `&waybill=${encodeURIComponent(verifyData.waybill)}` : ""}`;
+          const confirmedOrderId =
+            verifyData?.invoiceNumber || verifyData?.orderId || orderData.orderId || orderData.id;
+          window.location.href = `${targetThankYou}?payment_id=${encodeURIComponent(payId)}&order_id=${encodeURIComponent(confirmedOrderId)}&amount=${encodeURIComponent(totalPrice)}&total_amount=${encodeURIComponent(totalPrice)}&name=${encodeURIComponent(customerFullName)}&phone=${encodeURIComponent(formData.phone)}&method=${encodeURIComponent(methodLabel)}${verifyData.waybill ? `&waybill=${encodeURIComponent(verifyData.waybill)}` : ""}`;
         } catch (err: any) {
           console.error("Card payment verification error:", err);
           setIsVerifyingCardOtp(false);
@@ -2938,6 +2941,7 @@ interface CheckoutSubmitOptions {
         setIsRedirectingToBank(false);
 
         let generatedWaybill = "";
+        let confirmedOrderId = orderData.orderId || orderData.id;
         try {
           const verifyRes = await fetch(getApiPath("/api/payments/verify"), {
             method: "POST",
@@ -2965,6 +2969,9 @@ interface CheckoutSubmitOptions {
           if (verifyData?.waybill) {
             generatedWaybill = verifyData.waybill;
           }
+          if (verifyData?.invoiceNumber || verifyData?.orderId) {
+            confirmedOrderId = verifyData.invoiceNumber || verifyData.orderId;
+          }
         } catch (vErr) {
           console.warn("Netbanking verify note:", vErr);
         }
@@ -2974,7 +2981,7 @@ interface CheckoutSubmitOptions {
         const targetThankYou = window.location.pathname.startsWith("/aquaforceforautocare")
           ? "/aquaforceforautocare/thank-you"
           : "/thank-you";
-        window.location.href = `${targetThankYou}?payment_id=${encodeURIComponent(payId)}&order_id=${encodeURIComponent(orderData.orderId || orderData.id)}&amount=${encodeURIComponent(totalPrice)}&total_amount=${encodeURIComponent(totalPrice)}&name=${encodeURIComponent(formData.fullName)}&phone=${encodeURIComponent(formData.phone)}&method=${encodeURIComponent(`${bank.name} Netbanking`)}${generatedWaybill ? `&waybill=${encodeURIComponent(generatedWaybill)}` : ""}`;
+        window.location.href = `${targetThankYou}?payment_id=${encodeURIComponent(payId)}&order_id=${encodeURIComponent(confirmedOrderId)}&amount=${encodeURIComponent(totalPrice)}&total_amount=${encodeURIComponent(totalPrice)}&name=${encodeURIComponent(formData.fullName)}&phone=${encodeURIComponent(formData.phone)}&method=${encodeURIComponent(`${bank.name} Netbanking`)}${generatedWaybill ? `&waybill=${encodeURIComponent(generatedWaybill)}` : ""}`;
       };
 
       const options: any = {
@@ -3165,8 +3172,10 @@ interface CheckoutSubmitOptions {
       const targetThankYou = window.location.pathname.startsWith("/aquaforceforautocare")
         ? "/aquaforceforautocare/thank-you"
         : "/thank-you";
+      const displayOrderId =
+        verifyData?.invoiceNumber || verifyData?.orderId || orderId || razorpayOrderId;
       setTimeout(() => {
-        window.location.href = `${targetThankYou}?payment_id=${encodeURIComponent(payId)}&order_id=${encodeURIComponent(orderId || razorpayOrderId)}&amount=${encodeURIComponent(advanceAmountPaid)}&total_amount=${encodeURIComponent(totalAmount)}&cod_balance=${encodeURIComponent(codBalanceDue)}&name=${encodeURIComponent(formData.fullName)}&phone=${encodeURIComponent(formData.phone)}&method=${encodeURIComponent(isCodOrder ? "10% Cash on Delivery" : isEmiMode ? "No Cost EMI" : "Full Online Payment")}${generatedWaybill ? `&waybill=${encodeURIComponent(generatedWaybill)}` : ""}`;
+        window.location.href = `${targetThankYou}?payment_id=${encodeURIComponent(payId)}&order_id=${encodeURIComponent(displayOrderId)}&amount=${encodeURIComponent(advanceAmountPaid)}&total_amount=${encodeURIComponent(totalAmount)}&cod_balance=${encodeURIComponent(codBalanceDue)}&name=${encodeURIComponent(formData.fullName)}&phone=${encodeURIComponent(formData.phone)}&method=${encodeURIComponent(isCodOrder ? "10% Cash on Delivery" : isEmiMode ? "No Cost EMI" : "Full Online Payment")}${generatedWaybill ? `&waybill=${encodeURIComponent(generatedWaybill)}` : ""}`;
       }, 3000);
     } catch (verifyErr: any) {
       console.error("Payment verification error:", verifyErr);

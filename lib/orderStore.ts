@@ -2,7 +2,8 @@ import fs from "fs";
 import path from "path";
 
 export interface PromecOrder {
-  id: string; // e.g. "AQUA-R/INV-11" (Retail sequential series) or legacy "PROMEC-ORD-..."
+  id: string; // Checkout ID e.g. "PROMEC-ORD-..." or legacy "AQUA-R/INV-..."
+  invoiceNumber?: string; // Sequential tax invoice number e.g. "AQUA-R/INV-11"
   createdAt: string;
   updatedAt: string;
   idempotencyKey?: string;
@@ -14,7 +15,8 @@ export interface PromecOrder {
     | "shipped"
     | "delivered"
     | "cancelled"
-    | "refunded";
+    | "refunded"
+    | "sequence_lock";
 
   customer: {
     fullName: string;
@@ -66,6 +68,7 @@ export interface PromecOrder {
     amountDueInPaise: number;
     capturedAt?: string;
     failureReason?: string;
+    invoiceNumber?: string;
     razorpayInvoiceId?: string;
     razorpayInvoiceUrl?: string;
     subventionDiscountInINR?: number;
@@ -88,6 +91,7 @@ export interface PromecOrder {
     error?: string;
     googleSheetSynced?: boolean;
     emailSent?: boolean;
+    invoiceEmailSent?: boolean;
     smsSent?: boolean;
     whatsappSent?: boolean;
     invoiceGenerated?: boolean;
@@ -187,8 +191,21 @@ class LocalFileOrderStore implements IOrderStore {
   }
 
   async getOrderById(orderId: string): Promise<PromecOrder | null> {
-    if (!orderId) return null;
-    return this.memoryCache.get(orderId) || null;
+    if (!orderId || orderId.startsWith("SEQ-LOCK::")) return null;
+    const direct = this.memoryCache.get(orderId);
+    if (direct && !direct.id.startsWith("SEQ-LOCK::")) return direct;
+
+    for (const order of this.memoryCache.values()) {
+      if (order.id.startsWith("SEQ-LOCK::")) continue;
+      if (
+        order.invoiceNumber === orderId ||
+        order.payment?.invoiceNumber === orderId ||
+        order.payment?.razorpayInvoiceId === orderId
+      ) {
+        return order;
+      }
+    }
+    return null;
   }
 
   async getOrderByRazorpayOrderId(rzpOrderId: string): Promise<PromecOrder | null> {
@@ -212,12 +229,16 @@ class LocalFileOrderStore implements IOrderStore {
   }
 
   async updateOrder(orderId: string, patch: Partial<PromecOrder>): Promise<PromecOrder | null> {
-    const existing = this.memoryCache.get(orderId);
+    const existing = await this.getOrderById(orderId);
     if (!existing) return null;
 
     const updated: PromecOrder = {
       ...existing,
       ...patch,
+      customer: {
+        ...existing.customer,
+        ...(patch.customer || {}),
+      },
       payment: {
         ...existing.payment,
         ...(patch.payment || {}),
@@ -229,21 +250,25 @@ class LocalFileOrderStore implements IOrderStore {
       updatedAt: new Date().toISOString(),
     };
 
-    this.memoryCache.set(orderId, updated);
+    this.memoryCache.set(existing.id, updated);
     await this.persist();
     return updated;
   }
 
   /**
    * Atomic fulfillment lock:
-   * Only transitions to "processing" if current status is "pending".
-   * Returns true if lock was claimed, false if already claimed or completed.
+   * Allows re-entry if critical channels (Sheet, Tax Invoice Email, or Razorpay Invoice) failed previously.
    */
   async claimFulfillmentLock(orderId: string, force?: boolean): Promise<boolean> {
-    const order = this.memoryCache.get(orderId);
+    const order = await this.getOrderById(orderId);
     if (!order) return false;
 
-    if (!force && order.fulfillment.status === "completed") {
+    const missingCritical =
+      !order.fulfillment.googleSheetSynced ||
+      !order.fulfillment.invoiceEmailSent ||
+      !order.payment?.razorpayInvoiceId;
+
+    if (!force && order.fulfillment.status === "completed" && !missingCritical) {
       return false;
     }
 
@@ -328,6 +353,7 @@ class LocalFileOrderStore implements IOrderStore {
 
     const matches: PromecOrder[] = [];
     for (const order of this.memoryCache.values()) {
+      if (order.id.startsWith("SEQ-LOCK::") || order.orderStatus === "sequence_lock") continue;
       const orderPhone = (order.customer?.phone || "").replace(/\D/g, "").slice(-10);
       const orderAltPhone = (order.customer?.altPhone || "").replace(/\D/g, "").slice(-10);
       if (orderPhone === cleanPhone || (orderAltPhone && orderAltPhone === cleanPhone)) {
@@ -341,9 +367,9 @@ class LocalFileOrderStore implements IOrderStore {
   }
 
   async getAllOrders(): Promise<PromecOrder[]> {
-    return Array.from(this.memoryCache.values()).sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+    return Array.from(this.memoryCache.values())
+      .filter((o) => !o.id.startsWith("SEQ-LOCK::") && o.orderStatus !== "sequence_lock")
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 }
 

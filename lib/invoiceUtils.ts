@@ -246,7 +246,10 @@ export function convertOrderToInvoiceDetails(order: any): InvoiceDetails {
   const dateStr = order.createdAt || order.date || new Date().toISOString();
 
   return {
-    invoiceNumber: getInvoiceNumber(order.id, order.payment?.razorpayInvoiceId || order.invoiceNumber),
+    invoiceNumber:
+      order.invoiceNumber ||
+      order.payment?.invoiceNumber ||
+      getInvoiceNumber(order.id, order.payment?.razorpayInvoiceId),
     orderId: order.id,
     paymentId: order.payment?.razorpayPaymentId || order.paymentId || "pay_Captured_Live",
     issueDate: formatInvoiceDate(dateStr),

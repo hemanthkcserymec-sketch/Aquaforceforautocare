@@ -83,6 +83,7 @@ export class SupabaseOrderStore implements IOrderStore {
   }
 
   async getOrderById(orderId: string): Promise<PromecOrder | null> {
+    if (!orderId || orderId.startsWith("SEQ-LOCK::")) return null;
     const supabase = getSupabase();
     if (!supabase) return this.fallbackStore.getOrderById(orderId);
 
@@ -91,12 +92,29 @@ export class SupabaseOrderStore implements IOrderStore {
         .from("promec_orders")
         .select("*")
         .eq("id", orderId)
+        .not("id", "like", "SEQ-LOCK::%")
         .maybeSingle();
+
+      if (data) return this.mapRowToOrder(data);
+
+      // Also resolve by sequential invoice number, payment.invoiceNumber, or razorpayInvoiceId
+      const { data: byInvoice } = await supabase
+        .from("promec_orders")
+        .select("*")
+        .or(
+          `raw_order->>invoiceNumber.eq.${orderId},payment->>invoiceNumber.eq.${orderId},payment->>razorpayInvoiceId.eq.${orderId}`
+        )
+        .not("id", "like", "SEQ-LOCK::%")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (byInvoice) return this.mapRowToOrder(byInvoice);
 
       if (error || !data) {
         return this.fallbackStore.getOrderById(orderId);
       }
-      return this.mapRowToOrder(data);
+      return null;
     } catch (err) {
       console.error("[SupabaseOrderStore] getOrderById exception:", err);
       return this.fallbackStore.getOrderById(orderId);
@@ -158,6 +176,18 @@ export class SupabaseOrderStore implements IOrderStore {
       const merged: PromecOrder = {
         ...current,
         ...patch,
+        customer: {
+          ...current.customer,
+          ...(patch.customer || {}),
+        },
+        payment: {
+          ...current.payment,
+          ...(patch.payment || {}),
+        },
+        fulfillment: {
+          ...current.fulfillment,
+          ...(patch.fulfillment || {}),
+        },
         updatedAt: new Date().toISOString(),
       };
 
@@ -165,17 +195,17 @@ export class SupabaseOrderStore implements IOrderStore {
       const { data, error } = await supabase
         .from("promec_orders")
         .update(row)
-        .eq("id", orderId)
+        .eq("id", current.id)
         .select()
         .single();
 
       if (error) {
         console.error("[SupabaseOrderStore] updateOrder error:", error);
-        return this.fallbackStore.updateOrder(orderId, patch);
+        return this.fallbackStore.updateOrder(current.id, patch);
       }
 
       // Also mirror to fallback for consistency
-      this.fallbackStore.updateOrder(orderId, patch).catch(() => {});
+      this.fallbackStore.updateOrder(current.id, patch).catch(() => {});
 
       return this.mapRowToOrder(data);
     } catch (err) {
@@ -188,7 +218,12 @@ export class SupabaseOrderStore implements IOrderStore {
     const order = await this.getOrderById(orderId);
     if (!order) return false;
 
-    if (!force && order.fulfillment.status === "completed") {
+    const missingCritical =
+      !order.fulfillment.googleSheetSynced ||
+      !order.fulfillment.invoiceEmailSent ||
+      !order.payment?.razorpayInvoiceId;
+
+    if (!force && order.fulfillment.status === "completed" && !missingCritical) {
       return false;
     }
 
@@ -206,7 +241,7 @@ export class SupabaseOrderStore implements IOrderStore {
       );
     }
 
-    await this.updateOrder(orderId, {
+    await this.updateOrder(order.id, {
       fulfillment: {
         ...order.fulfillment,
         status: "processing",
@@ -272,12 +307,15 @@ export class SupabaseOrderStore implements IOrderStore {
         .from("promec_orders")
         .select("*")
         .or(`customer_phone.eq.${cleanPhone},customer->>altPhone.eq.${cleanPhone},customer->>phone.eq.${cleanPhone}`)
+        .not("id", "like", "SEQ-LOCK::%")
         .order("created_at", { ascending: false });
 
       if (error || !data || data.length === 0) {
         return this.fallbackStore.getOrdersByPhone(phone);
       }
-      return data.map((row) => this.mapRowToOrder(row));
+      return data
+        .map((row) => this.mapRowToOrder(row))
+        .filter((o) => !o.id.startsWith("SEQ-LOCK::") && o.orderStatus !== "sequence_lock");
     } catch (err) {
       console.error("[SupabaseOrderStore] getOrdersByPhone exception:", err);
       return this.fallbackStore.getOrdersByPhone(phone);
@@ -292,12 +330,15 @@ export class SupabaseOrderStore implements IOrderStore {
       const { data, error } = await supabase
         .from("promec_orders")
         .select("*")
+        .not("id", "like", "SEQ-LOCK::%")
         .order("created_at", { ascending: false });
 
       if (error || !data || data.length === 0) {
         return this.fallbackStore.getAllOrders();
       }
-      return data.map((row) => this.mapRowToOrder(row));
+      return data
+        .map((row) => this.mapRowToOrder(row))
+        .filter((o) => !o.id.startsWith("SEQ-LOCK::") && o.orderStatus !== "sequence_lock");
     } catch (err) {
       console.error("[SupabaseOrderStore] getAllOrders exception:", err);
       return this.fallbackStore.getAllOrders();

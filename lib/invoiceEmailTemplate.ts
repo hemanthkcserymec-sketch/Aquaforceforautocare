@@ -31,6 +31,15 @@ export function generateInvoiceEmailHtml({
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+  const formattedAdvancePaid = (pricing.advancePaid || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const formattedBalanceDue = (pricing.balanceDue || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const webInvoiceUrl = `${(process.env.NEXT_PUBLIC_BASE_URL || "https://promectools.in/aquaforceforautocare").replace(/\/+$/, "")}/invoices/${encodeURIComponent(invoice.invoiceNumber || invoice.orderId)}`;
 
   return `
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
@@ -106,12 +115,19 @@ export function generateInvoiceEmailHtml({
                 <tr>
                   <td>
                     <div style="font-size: 11px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.8px;">
-                      AMOUNT DUE
+                      ${invoice.isCod ? "TOTAL INVOICE VALUE (INCL. GST)" : "AMOUNT PAID / INVOICE TOTAL"}
                     </div>
                     <div style="width: 28px; height: 2.5px; background-color: #2563eb; border-radius: 2px; margin-top: 4px; margin-bottom: 8px;"></div>
                     <div style="font-size: 28px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px;">
                       ₹ ${formattedTotal}<span style="font-size: 18px; font-weight: 600; color: #64748b;">.00</span>
                     </div>
+                    ${
+                      invoice.isCod
+                        ? `<div style="margin-top: 10px; padding: 10px 14px; background-color: #fffbeb; border: 1px solid #f59e0b; border-radius: 6px; font-size: 12px; color: #92400e;">
+                             <strong>COD Payment Split:</strong> Online Advance Paid: <strong style="color:#166534;">₹ ${formattedAdvancePaid}</strong> &nbsp;|&nbsp; Balance Payable on Delivery (COD): <strong style="color:#b45309;">₹ ${formattedBalanceDue}</strong>
+                           </div>`
+                        : ""
+                    }
                   </td>
                 </tr>
               </table>
@@ -193,6 +209,11 @@ export function generateInvoiceEmailHtml({
                       <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; line-height: 1.3;">
                         ${product.name}
                       </div>
+                      ${
+                        invoice.isCod && pricing.totalAmount > product.totalAmount
+                          ? `<div style="font-size: 10.5px; color: #64748b; margin-top: 2px;">Includes COD Handling Fee: ₹${(pricing.totalAmount - product.totalAmount).toLocaleString("en-IN")}</div>`
+                          : ""
+                      }
                       <div style="font-size: 11px; color: #64748b; font-weight: 600; margin-top: 4px;">
                         HSN - <strong style="color: #1e293b;">${product.hsn}</strong>
                       </div>
@@ -283,9 +304,33 @@ export function generateInvoiceEmailHtml({
                         </td>
                       </tr>
 
+                      ${
+                        invoice.isCod
+                          ? `
+                      <tr>
+                        <td align="left" style="font-size: 12px; color: #166534; font-weight: 600; padding: 4px 0 2px 0;">Less: Online Advance Paid</td>
+                        <td align="right" style="font-family: monospace; font-size: 12px; color: #166534; font-weight: 600; padding: 4px 0 2px 0;">- ₹ ${formattedAdvancePaid}</td>
+                      </tr>
+                      <tr>
+                        <td align="left" style="font-size: 13px; color: #b45309; font-weight: 800; padding: 3px 0;">COD Balance Payable on Delivery</td>
+                        <td align="right" style="font-family: monospace; font-size: 13px; color: #b45309; font-weight: 800; padding: 3px 0;">₹ ${formattedBalanceDue}</td>
+                      </tr>`
+                          : ""
+                      }
+
                       <tr>
                         <td colspan="2" align="right" style="font-size: 10.5px; color: #64748b; font-style: italic; padding-top: 4px; line-height: 1.3;">
                           (In Words) ${invoice.inWords}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td colspan="2" align="right" style="padding-top: 12px;">
+                          ${
+                            onlineInvoiceUrl
+                              ? `<a href="${onlineInvoiceUrl}" target="_blank" style="display:inline-block;margin-right:8px;margin-bottom:6px;padding:8px 14px;background:#2563eb;color:#ffffff;text-decoration:none;font-size:12px;font-weight:700;border-radius:6px;">View Razorpay Invoice</a>`
+                              : ""
+                          }
+                          <a href="${webInvoiceUrl}" target="_blank" style="display:inline-block;margin-bottom:6px;padding:8px 14px;background:#0f172a;color:#ffffff;text-decoration:none;font-size:12px;font-weight:700;border-radius:6px;">Print / Download PDF</a>
                         </td>
                       </tr>
                     </table>

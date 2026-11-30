@@ -7,7 +7,8 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id: orderId } = await params;
+    const { id: rawOrderId } = await params;
+    const orderId = rawOrderId ? decodeURIComponent(rawOrderId) : "";
     if (!orderId) {
       return NextResponse.json({ success: false, error: "Order ID is required" }, { status: 400 });
     }
@@ -55,7 +56,7 @@ export async function POST(
     const isShipped = order.orderStatus === "shipped" || Boolean(order.fulfillment?.waybill);
     const waybill = order.fulfillment?.waybill || "";
 
-    const updatedOrder = await orderStore.updateOrder(orderId, {
+    const updatedOrder = await orderStore.updateOrder(order.id, {
       orderStatus: "cancelled",
       cancellation: {
         cancelledAt: now,
@@ -70,7 +71,7 @@ export async function POST(
       id: caseId,
       createdAt: now,
       updatedAt: now,
-      orderId,
+      orderId: order.invoiceNumber || order.payment?.invoiceNumber || order.id,
       customer: {
         fullName: order.customer?.fullName || "Valued Customer",
         phone: (order.customer?.phone || "").replace(/\D/g, "").slice(-10),

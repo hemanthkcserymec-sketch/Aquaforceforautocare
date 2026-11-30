@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { orderStore } from "@/lib/orderStore";
 import { executeOrderFulfillment } from "@/lib/fulfillment";
+import { ensureOrderInvoiceNumber } from "@/lib/orderSequence";
 
 export async function POST(req: Request) {
   try {
@@ -41,9 +42,11 @@ export async function POST(req: Request) {
 
     // Check if order was already confirmed
     if (order.orderStatus === "confirmed" && order.payment.status === "captured") {
+      const invoiceNumber = await ensureOrderInvoiceNumber(order.id);
       return NextResponse.json({
         success: true,
         orderId: order.id,
+        invoiceNumber,
         paymentId: order.payment.razorpayPaymentId || `pay_card_${Date.now()}`,
         waybill: order.fulfillment?.waybill || "",
         shipmentId: order.fulfillment?.shipmentId || "",
@@ -51,12 +54,15 @@ export async function POST(req: Request) {
     }
 
     const generatedPaymentId = `pay_card_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const invoiceNumber = await ensureOrderInvoiceNumber(order.id);
 
     // Update order status to confirmed and payment to captured
     await orderStore.updateOrder(order.id, {
+      invoiceNumber,
       orderStatus: "confirmed",
       payment: {
         ...order.payment,
+        invoiceNumber,
         status: "captured",
         mode: "CARD",
         razorpayPaymentId: generatedPaymentId,
@@ -65,12 +71,13 @@ export async function POST(req: Request) {
       },
     });
 
-    // Execute automated fulfillment pipeline (Delhivery, Waybill, Email notifications)
+    // Execute automated fulfillment pipeline (Delhivery, Waybill, Invoice, Email notifications)
     const fulfillmentResult = await executeOrderFulfillment(order.id);
 
     return NextResponse.json({
       success: true,
       orderId: order.id,
+      invoiceNumber: fulfillmentResult.invoiceNumber || invoiceNumber,
       paymentId: generatedPaymentId,
       waybill: fulfillmentResult.waybill || order.fulfillment.waybill || "",
       shipmentId: fulfillmentResult.shipmentId || order.fulfillment.shipmentId || "",

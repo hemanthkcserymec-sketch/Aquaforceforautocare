@@ -220,7 +220,7 @@ function ThankYouContent() {
           {/* Bottom Action Buttons */}
           <div className="mt-6 sm:mt-8 space-y-2.5">
             <Link
-              href={orderId ? `/account?orderId=${orderId}&tab=orders` : "/account?tab=orders"}
+              href={orderId ? `/account?orderId=${encodeURIComponent(orderId)}&tab=orders` : "/account?tab=orders"}
               className="w-full block bg-[#0077c8] hover:bg-[#0066b3] active:bg-[#005599] text-white font-bold font-montserrat uppercase tracking-wider py-3.5 sm:py-4 rounded-[12px] shadow-sm hover:shadow-md transition-all cursor-pointer text-xs sm:text-sm text-center"
             >
               TRACK ORDER IN MY ACCOUNT

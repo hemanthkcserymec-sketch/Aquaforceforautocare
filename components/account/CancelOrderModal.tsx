@@ -94,7 +94,7 @@ export default function CancelOrderModal({
                 Cancel Order
               </h3>
               <p className="text-xs text-slate-500 font-open-sans">
-                Order ID: <span className="font-bold text-slate-900 font-montserrat">{order.id}</span>
+                Order ID: <span className="font-bold text-slate-900 font-montserrat">{order.invoiceNumber || order.payment?.invoiceNumber || order.id}</span>
               </p>
             </div>
           </div>

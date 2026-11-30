@@ -5,7 +5,7 @@ import { orderStore, PromecOrder } from "@/lib/orderStore";
 import { profileStore } from "@/lib/profileStore";
 import { getLiveActiveOfferIds } from "@/lib/razorpayLiveOffers";
 import { getPromecPayLaterOfferIds } from "@/lib/razorpayOffers";
-import { getNextRetailOrderId } from "@/lib/orderSequence";
+import { generateCheckoutOrderId } from "@/lib/orderSequence";
 import { createRazorpayUpiIntent } from "@/lib/razorpayUpi";
 
 export async function POST(req: Request) {
@@ -132,7 +132,7 @@ export async function POST(req: Request) {
     }
 
     // Sequential Retail Order ID (AQUA-R/INV-1, AQUA-R/INV-2, AQUA-R/INV-11, etc.)
-    const promecOrderId = await getNextRetailOrderId();
+    const promecOrderId = generateCheckoutOrderId();
 
     // Initialize Razorpay SDK
     const razorpay = new Razorpay({
@@ -174,27 +174,23 @@ export async function POST(req: Request) {
       receipt: promecOrderId.substring(0, 40),
       notes: {
         promecOrderId,
-        customerName: customer.fullName,
-        customerPhone: customer.phone,
-        customerEmail: customer.email || "",
-        customerAddress: (customer.deliveryAddress || "").slice(0, 240),
-        customerCity: (customer.city || "").slice(0, 100),
-        customerState: (customer.state || "").slice(0, 100),
-        customerPincode: (customer.pincode || "").slice(0, 20),
+        customerName: String(customer.fullName || "").slice(0, 100),
+        customerPhone: String(customer.phone || "").slice(0, 20),
+        customerEmail: String(customer.email || "").slice(0, 100),
+        customerAddress: String(customer.deliveryAddress || "").slice(0, 240),
+        customerLocation: `${(customer.city || "").slice(0, 60)} | ${(customer.state || "").slice(0, 60)} | ${(customer.pincode || "").slice(0, 12)}`.slice(0, 240),
         orderTotalInINR: String(pricing.finalTotalInINR),
         quantity: String(pricing.quantity),
         ...(customer.altPhone ? { customerAltPhone: String(customer.altPhone).slice(0, 20) } : {}),
         ...(customer.gstNumber ? { customerGst: String(customer.gstNumber).slice(0, 30) } : {}),
-        variantName: pricing.variant.name,
-        color: pricing.color.name,
+        variantName: `${pricing.variant.name} (${pricing.color.name})`.slice(0, 120),
         paymentMethod: resolvedMethod,
-        ...(applicableOffers.length > 0 ? { offersAttached: applicableOffers.join(", ") } : {}),
         ...(emiDetails?.bank
           ? {
-              emiBank: String(emiDetails.bank),
-              emiTenure: `${emiDetails.tenure} Months`,
-              emiMonthlyAmount: `₹${emiDetails.monthlyAmount}`,
+              emiInfo: `${emiDetails.bank} | ${emiDetails.tenure} Months | Rs.${emiDetails.monthlyAmount}`.slice(0, 120),
             }
+          : applicableOffers.length > 0
+          ? { offersAttached: applicableOffers.join(", ").slice(0, 120) }
           : {}),
       },
       ...(applicableOffers.length > 0 ? { offers: applicableOffers } : {}),

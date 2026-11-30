@@ -570,7 +570,7 @@ export default function RazorpayHostedInvoicePage({
       // 2. Fetch dynamically from /api/account/orders/[id] (which auto-recovers from live Razorpay)
       try {
         const res = await fetch(
-          `/api/account/orders/${encodeURIComponent(decodedId)}`
+          `/aquaforceforautocare/api/account/orders?orderId=${encodeURIComponent(decodedId)}`
         );
         if (res.ok) {
           const data = await res.json();

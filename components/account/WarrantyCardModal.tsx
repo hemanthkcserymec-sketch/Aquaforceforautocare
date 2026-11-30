@@ -35,7 +35,10 @@ export default function WarrantyCardModal({
     year: "numeric",
   });
 
-  const certNumber = `WAR-${order.id.replace("PROMEC-ORD-", "")}`;
+  const displayOrderId = order.invoiceNumber || order.payment?.invoiceNumber || order.id;
+  const certNumber = displayOrderId.startsWith("AQUA-")
+    ? `WAR-${displayOrderId.replace("AQUA-R/INV-", "R-").replace("AQUA-C/INV-", "C-")}`
+    : `WAR-${displayOrderId.replace("PROMEC-ORD-", "")}`;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200 font-open-sans">
@@ -153,7 +156,7 @@ export default function WarrantyCardModal({
 
           {/* Footer Seal */}
           <div className="pt-3 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-500 font-open-sans">
-            <span>Linked Order: <strong className="font-montserrat font-bold text-slate-800 tracking-wide">{order.id}</strong></span>
+            <span>Linked Order: <strong className="font-montserrat font-bold text-slate-800 tracking-wide">{displayOrderId}</strong></span>
             <span className="text-amber-700 font-bold font-montserrat flex items-center gap-1">
               <Sparkles size={12} />
               PROMEC Certified

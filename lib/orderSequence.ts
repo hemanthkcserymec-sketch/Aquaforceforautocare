@@ -1,184 +1,397 @@
 import fs from "fs";
 import path from "path";
-import { getSupabase } from "./supabase";
+import crypto from "crypto";
 import Razorpay from "razorpay";
+import { isSupabaseConfigured, getSupabase } from "./supabase";
+import { orderStore } from "./orderStore";
 
-const PREFIX = "AQUA-R/INV-";
-// Baseline starts at 10 because AQUA-R/INV-1 through AQUA-R/INV-10 are already recorded/issued
-const BASELINE_MAX = 10;
+const DATA_FILE = path.join(process.cwd(), "data", "order_sequence.json");
 
-interface OrderSequenceState {
+export const INVOICE_PREFIX = "AQUA-R/INV-";
+export const BASELINE_MAX = 10; // AQUA-R/INV-10 was the last valid retail invoice before cutover
+export const FIX_EPOCH_ISO = "2026-11-30T07:00:00.000Z";
+export const FIX_EPOCH_UNIX = 1796022000;
+
+interface SequenceState {
   lastIssuedNumber: number;
-  lastIssuedId: string;
+  lastOrderId: string;
   updatedAt: string;
 }
 
-const SEQUENCE_FILE = path.join(process.cwd(), "data", "order_sequence.json");
+let inProcessQueue: Promise<any> = Promise.resolve();
 
-/**
- * Reads the latest sequence state from local data/order_sequence.json if present
- */
-function readLocalSequenceState(): OrderSequenceState | null {
+function extractInvoiceNum(value?: string | null): number | null {
+  if (!value) return null;
+  const escapedPrefix = INVOICE_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = value.trim().match(new RegExp(`^${escapedPrefix}(\\d+)$`, "i"));
+  if (!match) return null;
+  const parsed = parseInt(match[1], 10);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function readLocalSeq(): SequenceState | null {
   try {
-    if (fs.existsSync(SEQUENCE_FILE)) {
-      const raw = fs.readFileSync(SEQUENCE_FILE, "utf-8");
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed.lastIssuedNumber === "number") {
-        return parsed as OrderSequenceState;
-      }
+    if (!fs.existsSync(DATA_FILE)) return null;
+    const raw = fs.readFileSync(DATA_FILE, "utf-8");
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.lastIssuedNumber === "number") {
+      return parsed as SequenceState;
     }
-  } catch (err) {
-    console.warn("[orderSequence] Could not read order_sequence.json:", err);
+  } catch {
+    // Ignore read errors
   }
   return null;
 }
 
-/**
- * Persists sequence state to local data/order_sequence.json
- */
-function persistLocalSequenceState(state: OrderSequenceState): void {
+function writeLocalSeq(num: number): void {
   try {
-    const dataDir = path.dirname(SEQUENCE_FILE);
-    if (!fs.existsSync(dataDir)) {
-      fs.mkdirSync(dataDir, { recursive: true });
+    const dir = path.dirname(DATA_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const existing = readLocalSeq();
+    if (!existing || num > existing.lastIssuedNumber) {
+      fs.writeFileSync(
+        DATA_FILE,
+        JSON.stringify(
+          {
+            lastIssuedNumber: num,
+            lastOrderId: `${INVOICE_PREFIX}${num}`,
+            updatedAt: new Date().toISOString(),
+          },
+          null,
+          2
+        ),
+        "utf-8"
+      );
     }
-    const tempFile = `${SEQUENCE_FILE}.tmp.${Date.now()}`;
-    fs.writeFileSync(tempFile, JSON.stringify(state, null, 2), "utf-8");
-    fs.renameSync(tempFile, SEQUENCE_FILE);
-  } catch (err) {
-    console.error("[orderSequence] Failed to persist order_sequence.json:", err);
+  } catch {
+    // Read-only filesystem in Vercel serverless is expected
   }
 }
 
-/**
- * Scans Razorpay invoices, Supabase promec_orders, and local orders.json to discover the highest
- * existing sequential retail order number matching AQUA-R/INV-<N>.
- */
-export async function getHighestRetailOrderNumber(): Promise<number> {
-  const discoveredNumbers: number[] = [BASELINE_MAX];
+function buildLockRow(id: string, extraRaw: Record<string, any> = {}) {
+  const now = new Date().toISOString();
+  return {
+    id,
+    created_at: now,
+    updated_at: now,
+    order_status: "sequence_lock",
+    customer_phone: "0000000000",
+    customer_name: "SYSTEM SEQUENCE LOCK",
+    customer_email: "",
+    customer_city: "",
+    customer_state: "",
+    customer_pincode: "",
+    customer: {},
+    items: [],
+    pricing: {},
+    payment: extraRaw.payment || {},
+    fulfillment: {},
+    cancellation: null,
+    refund: null,
+    idempotency_key: null,
+    processed_webhook_events: [],
+    raw_order: {
+      id,
+      createdAt: now,
+      updatedAt: now,
+      orderStatus: "sequence_lock",
+      ...extraRaw,
+    },
+  };
+}
 
-  // 1. Check local order_sequence.json cache
-  const localState = readLocalSequenceState();
-  if (localState && localState.lastIssuedNumber > 0) {
-    discoveredNumbers.push(localState.lastIssuedNumber);
+/**
+ * Generates an internal unique checkout ID for `/api/orders/create`.
+ * Sequential invoice numbers (`AQUA-R/INV-11`, `12`, ...) are allocated ONLY after capture.
+ */
+export function generateCheckoutOrderId(): string {
+  const ts = Date.now();
+  const rand = crypto.randomBytes(2).toString("hex").toUpperCase();
+  return `PROMEC-ORD-${ts}-${rand}`;
+}
+
+async function discoverSequenceBounds(): Promise<{
+  maxNum: number;
+  takenNumbers: Set<number>;
+}> {
+  let maxNum = BASELINE_MAX;
+  const takenNumbers = new Set<number>();
+
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabase();
+    if (supabase) {
+      try {
+        const { data: lockRows } = await supabase
+          .from("promec_orders")
+          .select("id")
+          .like("id", `SEQ-LOCK::${INVOICE_PREFIX}%`);
+
+        if (Array.isArray(lockRows)) {
+          for (const row of lockRows) {
+            const suffix = String(row.id).replace(/^SEQ-LOCK::/, "");
+            const n = extractInvoiceNum(suffix);
+            if (n !== null) {
+              takenNumbers.add(n);
+              if (n > maxNum) maxNum = n;
+            }
+          }
+        }
+
+        const { data: recentOrders } = await supabase
+          .from("promec_orders")
+          .select("id, order_status, created_at, payment, raw_order")
+          .gte("created_at", FIX_EPOCH_ISO)
+          .not("id", "like", "SEQ-LOCK::%");
+
+        if (Array.isArray(recentOrders)) {
+          for (const row of recentOrders) {
+            const pStatus = row?.payment?.status || row?.raw_order?.payment?.status;
+            const oStatus = row?.order_status;
+            const isPaidOrValid =
+              pStatus === "captured" ||
+              pStatus === "refunded" ||
+              !["pending_payment", "failed", "cancelled", "sequence_lock"].includes(oStatus);
+            const candidates = [
+              row?.raw_order?.invoiceNumber,
+              row?.payment?.invoiceNumber,
+              isPaidOrValid ? row?.id : null,
+            ];
+            for (const c of candidates) {
+              const n = extractInvoiceNum(c);
+              if (n !== null && (isPaidOrValid || c !== row?.id)) {
+                takenNumbers.add(n);
+                if (n > maxNum) maxNum = n;
+              }
+            }
+          }
+        }
+      } catch (err: any) {
+        console.warn("[OrderSequence] Supabase discovery warning:", err?.message || err);
+      }
+    }
+  } else {
+    try {
+      const localOrders = await orderStore.getAllOrders();
+      for (const ord of localOrders) {
+        const isPaid =
+          ord.payment?.status === "captured" || ord.orderStatus !== "pending_payment";
+        const candidates = [ord.invoiceNumber, ord.payment?.invoiceNumber, isPaid ? ord.id : undefined];
+        for (const c of candidates) {
+          const n = extractInvoiceNum(c);
+          if (n !== null) {
+            takenNumbers.add(n);
+            if (n > maxNum) maxNum = n;
+          }
+        }
+      }
+    } catch {
+      // Ignore
+    }
+    const localSeq = readLocalSeq();
+    if (localSeq && localSeq.lastIssuedNumber > maxNum) {
+      maxNum = localSeq.lastIssuedNumber;
+    }
   }
 
-  // 2. Query live Razorpay invoices directly as authoritative source
   try {
-    const key_id = (process.env.RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "").trim();
+    const key_id = (
+      process.env.RAZORPAY_KEY_ID ||
+      process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID ||
+      ""
+    ).trim();
     const key_secret = (process.env.RAZORPAY_KEY_SECRET || "").trim();
     if (key_id && key_secret) {
       const razorpay = new Razorpay({ key_id, key_secret });
-      const invoices = await razorpay.invoices.all({ count: 50 });
-      if (Array.isArray(invoices?.items)) {
-        for (const inv of invoices.items) {
-          const num = inv.invoice_number || inv.receipt || "";
-          const match = num.match(/^AQUA-R\/INV-(\d+)$/i);
-          if (match) {
-            const val = parseInt(match[1], 10);
-            // Ignore isolated one-off test number (23) so sequence continues smoothly from 10
-            if (!isNaN(val) && val <= 20) {
-              discoveredNumbers.push(val);
-            }
+      const res: any = await Promise.race([
+        (razorpay.invoices as any).all({ count: 100 }),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("Razorpay invoices.all timeout")), 3500)
+        ),
+      ]);
+      const items: any[] = res?.items || [];
+      for (const inv of items) {
+        const n = extractInvoiceNum(inv?.invoice_number);
+        if (n !== null) {
+          takenNumbers.add(n);
+          if ((inv?.created_at || 0) >= FIX_EPOCH_UNIX && n > maxNum) {
+            maxNum = n;
           }
         }
       }
     }
-  } catch (rzpErr) {
-    console.warn("[orderSequence] Razorpay invoice query note:", rzpErr);
+  } catch (rzpErr: any) {
+    console.warn("[OrderSequence] Razorpay invoice lookup skipped:", rzpErr?.message || rzpErr);
   }
 
-  // 3. Query Supabase promec_orders
-  const supabase = getSupabase();
-  if (supabase) {
-    try {
-      const { data, error } = await supabase
-        .from("promec_orders")
-        .select("id")
-        .like("id", `${PREFIX}%`);
-
-      if (!error && Array.isArray(data)) {
-        for (const row of data) {
-          if (typeof row?.id === "string") {
-            const match = row.id.match(/^AQUA-R\/INV-(\d+)$/i);
-            if (match) {
-              const num = parseInt(match[1], 10);
-              if (!isNaN(num) && num <= 20) discoveredNumbers.push(num);
-            }
-          }
-        }
-      }
-    } catch (sbErr) {
-      console.warn("[orderSequence] Supabase order query note:", sbErr);
-    }
-  }
-
-  // 4. Scan local data/orders.json fallback
-  try {
-    const ordersFilePath = path.join(process.cwd(), "data", "orders.json");
-    if (fs.existsSync(ordersFilePath)) {
-      const raw = fs.readFileSync(ordersFilePath, "utf-8");
-      const list = JSON.parse(raw);
-      if (Array.isArray(list)) {
-        for (const ord of list) {
-          if (typeof ord?.id === "string") {
-            const match = ord.id.match(/^AQUA-R\/INV-(\d+)$/i);
-            if (match) {
-              const num = parseInt(match[1], 10);
-              if (!isNaN(num) && num <= 20) discoveredNumbers.push(num);
-            }
-          }
-        }
-      }
-    }
-  } catch (fsErr) {
-    console.warn("[orderSequence] Local data/orders.json scan note:", fsErr);
-  }
-
-  return Math.max(...discoveredNumbers);
+  return { maxNum, takenNumbers };
 }
 
-// In-process concurrency mutex to serialize ID allocations
-let sequenceMutex: Promise<any> = Promise.resolve();
+async function allocateInternal(orderId: string): Promise<string> {
+  const existingOrder = await orderStore.getOrderById(orderId);
+  const existingInv =
+    extractInvoiceNum(existingOrder?.invoiceNumber) !== null
+      ? existingOrder!.invoiceNumber!
+      : extractInvoiceNum(existingOrder?.payment?.invoiceNumber) !== null
+      ? existingOrder!.payment!.invoiceNumber!
+      : extractInvoiceNum(orderId) !== null
+      ? orderId
+      : null;
 
-/**
- * Computes and reserves the next sequential Retail Order ID (e.g. AQUA-R/INV-11, AQUA-R/INV-12, etc.)
- * Strictly follows the series AQUA-R/INV-1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11...
- */
-export async function getNextRetailOrderId(): Promise<string> {
-  return new Promise<string>((resolve, reject) => {
-    sequenceMutex = sequenceMutex
-      .then(async () => {
-        try {
-          const highestNum = await getHighestRetailOrderNumber();
-          let nextNum = highestNum + 1;
-
-          // Razorpay requires unique invoice numbers. If 23 is encountered (used in earlier anomaly), skip to 24
-          if (nextNum === 23) {
-            nextNum = 24;
-          }
-
-          const nextId = `${PREFIX}${nextNum}`;
-
-          const newState: OrderSequenceState = {
-            lastIssuedNumber: nextNum,
-            lastIssuedId: nextId,
-            updatedAt: new Date().toISOString(),
-          };
-
-          persistLocalSequenceState(newState);
-          console.log(`[orderSequence] Allocated next retail order ID: ${nextId}`);
-          resolve(nextId);
-        } catch (err) {
-          console.error("[orderSequence] Error allocating next retail order ID:", err);
-          // Fallback timestamp if allocation fatally fails
-          const fallbackId = `${PREFIX}${Date.now().toString().slice(-4)}`;
-          resolve(fallbackId);
-        }
-      })
-      .catch((err) => {
-        console.error("[orderSequence] Mutex pipeline failure:", err);
-        reject(err);
+  if (existingInv) {
+    if (existingOrder && existingOrder.invoiceNumber !== existingInv) {
+      await orderStore.updateOrder(existingOrder.id, {
+        invoiceNumber: existingInv,
+        payment: { ...existingOrder.payment, invoiceNumber: existingInv },
       });
-  });
+    }
+    return existingInv;
+  }
+
+  const resolvedOrderId = existingOrder?.id || orderId;
+  const supabase = isSupabaseConfigured() ? getSupabase() : null;
+
+  const orderLockId = `SEQ-LOCK::ORDER::${resolvedOrderId}`;
+  if (supabase) {
+    let hasLease = false;
+    for (let waitAttempt = 0; waitAttempt < 35; waitAttempt++) {
+      const { data: existingLock } = await supabase
+        .from("promec_orders")
+        .select("id, updated_at, payment, raw_order")
+        .eq("id", orderLockId)
+        .maybeSingle();
+
+      const savedInv =
+        existingLock?.raw_order?.invoiceNumber || existingLock?.payment?.invoiceNumber;
+      if (savedInv && extractInvoiceNum(savedInv) !== null) {
+        if (existingOrder) {
+          await orderStore.updateOrder(resolvedOrderId, {
+            invoiceNumber: savedInv,
+            payment: { ...existingOrder.payment, invoiceNumber: savedInv },
+          });
+        }
+        return savedInv;
+      }
+
+      if (!existingLock) {
+        const { error: insertLeaseErr } = await supabase
+          .from("promec_orders")
+          .insert(buildLockRow(orderLockId, { status: "reserving", targetOrderId: resolvedOrderId }));
+
+        if (!insertLeaseErr) {
+          hasLease = true;
+          break;
+        }
+        if (insertLeaseErr.code !== "23505") {
+          console.warn("[OrderSequence] Lease insert error:", insertLeaseErr.message);
+          hasLease = true;
+          break;
+        }
+      } else {
+        const ageMs = Date.now() - new Date(existingLock.updated_at).getTime();
+        if (ageMs > 12000) {
+          await supabase
+            .from("promec_orders")
+            .delete()
+            .eq("id", orderLockId)
+            .eq("updated_at", existingLock.updated_at);
+          continue;
+        }
+      }
+
+      await new Promise((r) => setTimeout(r, 250));
+    }
+
+    if (!hasLease) {
+      const refreshed = await orderStore.getOrderById(resolvedOrderId);
+      const lateInv = refreshed?.invoiceNumber || refreshed?.payment?.invoiceNumber;
+      if (lateInv && extractInvoiceNum(lateInv) !== null) {
+        return lateInv;
+      }
+    }
+  }
+
+  const postWaitOrder = await orderStore.getOrderById(resolvedOrderId);
+  const postWaitInv = postWaitOrder?.invoiceNumber || postWaitOrder?.payment?.invoiceNumber;
+  if (postWaitInv && extractInvoiceNum(postWaitInv) !== null) {
+    return postWaitInv;
+  }
+
+  const { maxNum, takenNumbers } = await discoverSequenceBounds();
+  let candidate = maxNum + 1;
+  let assignedInvoice: string | null = null;
+
+  for (let attempt = 0; attempt < 100; attempt++) {
+    while (takenNumbers.has(candidate)) {
+      candidate++;
+    }
+    const candidateInvoice = `${INVOICE_PREFIX}${candidate}`;
+
+    if (supabase) {
+      const invLockId = `SEQ-LOCK::${candidateInvoice}`;
+      const { error: reserveErr } = await supabase.from("promec_orders").insert(
+        buildLockRow(invLockId, {
+          invoiceNumber: candidateInvoice,
+          assignedToOrderId: resolvedOrderId,
+          payment: { invoiceNumber: candidateInvoice, assignedToOrderId: resolvedOrderId },
+        })
+      );
+
+      if (!reserveErr) {
+        assignedInvoice = candidateInvoice;
+        break;
+      }
+      if (reserveErr.code === "23505") {
+        takenNumbers.add(candidate);
+        candidate++;
+        continue;
+      }
+      console.warn("[OrderSequence] INV lock insert warning:", reserveErr.message);
+      assignedInvoice = candidateInvoice;
+      break;
+    } else {
+      takenNumbers.add(candidate);
+      assignedInvoice = candidateInvoice;
+      break;
+    }
+  }
+
+  if (!assignedInvoice) {
+    assignedInvoice = `${INVOICE_PREFIX}${candidate}`;
+  }
+
+  const finalNum = extractInvoiceNum(assignedInvoice) ?? candidate;
+
+  if (supabase) {
+    await supabase
+      .from("promec_orders")
+      .upsert(
+        buildLockRow(orderLockId, {
+          invoiceNumber: assignedInvoice,
+          targetOrderId: resolvedOrderId,
+          payment: { invoiceNumber: assignedInvoice },
+        }),
+        { onConflict: "id" }
+      );
+  }
+
+  const currentOrder = await orderStore.getOrderById(resolvedOrderId);
+  if (currentOrder) {
+    await orderStore.updateOrder(resolvedOrderId, {
+      invoiceNumber: assignedInvoice,
+      payment: {
+        ...currentOrder.payment,
+        invoiceNumber: assignedInvoice,
+      },
+    });
+  }
+
+  writeLocalSeq(finalNum);
+  console.log(`[OrderSequence] Assigned Retail Invoice ${assignedInvoice} to ${resolvedOrderId}`);
+  return assignedInvoice;
+}
+
+export async function ensureOrderInvoiceNumber(orderId: string): Promise<string> {
+  const run = inProcessQueue.then(() => allocateInternal(orderId));
+  inProcessQueue = run.catch(() => {});
+  return run;
 }

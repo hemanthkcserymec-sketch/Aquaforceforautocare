@@ -9,7 +9,11 @@ export async function GET(
   try {
     const resolvedParams = await params;
     const rawId = resolvedParams.id;
-    const id = Array.isArray(rawId) ? rawId.join("/") : rawId;
+    const id = Array.isArray(rawId)
+      ? rawId.map((seg) => decodeURIComponent(seg)).join("/")
+      : rawId
+      ? decodeURIComponent(rawId)
+      : "";
     if (!id) {
       return NextResponse.json({ success: false, error: "Order ID is required" }, { status: 400 });
     }
@@ -113,8 +117,7 @@ export async function GET(
                 amountDueInPaise: 0,
               },
               fulfillment: {
-                status: "processing",
-                waybill: "64729710000442",
+                status: "completed",
               },
               processedWebhookEvents: [],
             };

@@ -3,7 +3,7 @@ import crypto from "crypto";
 import Razorpay from "razorpay";
 import { orderStore } from "@/lib/orderStore";
 import { executeOrderFulfillment } from "@/lib/fulfillment";
-import { generateAndSendRazorpayInvoice } from "@/lib/razorpayInvoiceService";
+import { ensureOrderInvoiceNumber } from "@/lib/orderSequence";
 
 export async function POST(request: Request) {
   try {
@@ -70,13 +70,14 @@ export async function POST(request: Request) {
             }
 
             const notes = fetchedRzpOrder?.notes || payment.notes || {};
+            const locParts = String(notes.customerLocation || "").split("|").map((s: string) => s.trim());
             const fallbackName = notes.customerName || "";
             const fallbackPhone = notes.customerPhone || (payment.contact ? payment.contact.replace(/\D/g, "").slice(-10) : "");
             const fallbackEmail = notes.customerEmail || payment.email || "";
             const fallbackAddress = notes.customerAddress || notes.deliveryAddress || notes.address || "";
-            const fallbackCity = notes.customerCity || notes.city || "";
-            const fallbackState = notes.customerState || notes.state || "";
-            const fallbackPincode = notes.customerPincode || notes.pincode || "";
+            const fallbackCity = notes.customerCity || locParts[0] || notes.city || "";
+            const fallbackState = notes.customerState || locParts[1] || notes.state || "";
+            const fallbackPincode = notes.customerPincode || locParts[2] || notes.pincode || "";
             const fallbackId = notes.promecOrderId || (rzpOrderId ? `PROMEC-ORD-${rzpOrderId}` : `PROMEC-ORD-${Date.now()}`);
 
             const amountPaise = Number(payment.amount || fetchedRzpOrder?.amount || 0);
@@ -93,6 +94,8 @@ export async function POST(request: Request) {
                 fullName: fallbackName,
                 phone: fallbackPhone,
                 email: fallbackEmail,
+                altPhone: notes.customerAltPhone || undefined,
+                gstNumber: notes.customerGst || undefined,
                 shippingAddress: fallbackAddress,
                 city: fallbackCity,
                 state: fallbackState,
@@ -142,39 +145,28 @@ export async function POST(request: Request) {
           }
         }
 
-        let invoiceResult: { invoiceId: string; invoiceUrl: string } | null = null;
-        if (order) {
-          invoiceResult = await generateAndSendRazorpayInvoice({
-            order,
-            paymentId: payment.id,
-          });
-        }
-
         if (order) {
           const eventId = payload.event_id || `captured_${Date.now()}`;
           const isNewEvent = await orderStore.recordWebhookEvent(order.id, eventId);
 
           if (isNewEvent) {
+            const invoiceNumber = await ensureOrderInvoiceNumber(order.id);
             const discountInPaise = Number(payment.discount || 0);
             const discountInINR = Math.round(discountInPaise / 100);
             const grossAmountInINR = Math.round(order.payment.amountRequiredInPaise / 100);
             const netSettlementInINR = grossAmountInINR - discountInINR;
 
             await orderStore.updateOrder(order.id, {
+              invoiceNumber,
               orderStatus: "confirmed",
               payment: {
                 ...order.payment,
+                invoiceNumber,
                 status: "captured",
                 mode: payment.method?.toUpperCase() || order.payment.mode,
                 razorpayPaymentId: payment.id,
-                amountPaidInPaise: payment.amount,
+                amountPaidInPaise: order.payment.amountRequiredInPaise,
                 capturedAt: new Date().toISOString(),
-                ...(invoiceResult
-                  ? {
-                      razorpayInvoiceId: invoiceResult.invoiceId,
-                      razorpayInvoiceUrl: invoiceResult.invoiceUrl,
-                    }
-                  : {}),
                 ...(discountInINR > 0
                   ? {
                       subventionDiscountInINR: discountInINR,
@@ -185,7 +177,7 @@ export async function POST(request: Request) {
               },
             });
 
-            // Trigger automated shipping, email, sms, and whatsapp confirmation
+            // Trigger automated shipping, invoice+email, sheet, sms, and whatsapp confirmation under lock
             await executeOrderFulfillment(order.id);
           }
         }

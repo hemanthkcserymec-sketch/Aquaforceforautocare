@@ -152,9 +152,9 @@ function doPost(e) {
         data.paymentMethod || "Full Online Payment",
         data.product || "Cordless AquaForce 1400",
         Number(data.quantity) || 1,
-        Number(data.amount) || "",
-        Number(data.advanceAmount) || 0,
-        Number(data.codBalance) || 0,
+        data.amount !== undefined && data.amount !== "" ? Number(data.amount) : "",
+        data.advanceAmount !== undefined && data.advanceAmount !== "" ? Number(data.advanceAmount) : 0,
+        data.codBalance !== undefined && data.codBalance !== "" ? Number(data.codBalance) : 0,
         data.fullName || "N/A",
         cleanPhone,
         cleanAltPhone,
@@ -169,6 +169,38 @@ function doPost(e) {
       ]);
 
       resultMessage = "Recorded in " + TAB_NAMES.PURCHASES;
+    }
+
+    // -------------------------------------------------------------
+    // 1B. UPDATE_WAYBILL (Courier Webhook / Manual Tracking Sync)
+    // -------------------------------------------------------------
+    else if (targetType === "UPDATE_WAYBILL") {
+      var updateSheet = getOrCreateTab(ss, TAB_NAMES.PURCHASES, HEADERS.PURCHASES, "#0066cc");
+      var targetIds = [data.orderId, data.checkoutOrderId].filter(function(v) { return Boolean(v); });
+      var newWaybill = data.waybill || data.delhiveryWaybill || data.shiprocketWaybill || "";
+      var newStatus = data.status || "";
+      var updated = false;
+
+      if (targetIds.length > 0 && updateSheet.getLastRow() > 1) {
+        var rows = updateSheet.getDataRange().getValues();
+        for (var r = rows.length - 1; r >= 1; r--) {
+          var rowOrderId = String(rows[r][1] || "").trim();
+          if (targetIds.indexOf(rowOrderId) !== -1) {
+            if (newWaybill) {
+              updateSheet.getRange(r + 1, 19).setValue(newWaybill);
+            }
+            if (newStatus) {
+              updateSheet.getRange(r + 1, 20).setValue(newStatus);
+            }
+            updated = true;
+            break;
+          }
+        }
+      }
+
+      resultMessage = updated
+        ? "Updated waybill/status in " + TAB_NAMES.PURCHASES
+        : "Order row not found for UPDATE_WAYBILL";
     }
 
     // -------------------------------------------------------------

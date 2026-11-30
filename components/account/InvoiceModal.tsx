@@ -37,7 +37,7 @@ export default function InvoiceModal({ order, isOpen, onClose }: InvoiceModalPro
 
           <div className="flex items-center gap-2">
             <Link
-              href={`/invoices/${encodeURIComponent(order.id)}`}
+              href={`/invoices/${encodeURIComponent(invoiceDetails.invoiceNumber)}?orderId=${encodeURIComponent(order.id)}`}
               target="_blank"
               className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-200 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
               title="Open Invoice in new tab"

@@ -267,7 +267,7 @@ export default function DisputeModal({
                 >
                   {orders.map((o) => (
                     <option key={o.id} value={o.id}>
-                      {o.id} • {o.items?.[0]?.productName || "Aquaforce 1400"} • ₹
+                      {o.invoiceNumber || o.payment?.invoiceNumber || o.id} • {o.items?.[0]?.productName || "Aquaforce 1400"} • ₹
                       {o.pricing.finalTotalInINR.toLocaleString("en-IN")}
                     </option>
                   ))}
@@ -275,7 +275,7 @@ export default function DisputeModal({
               ) : activeOrder ? (
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between text-xs">
                   <div>
-                    <span className="font-montserrat font-bold text-slate-900 tracking-wide">{activeOrder.id}</span>
+                    <span className="font-montserrat font-bold text-slate-900 tracking-wide">{activeOrder.invoiceNumber || activeOrder.payment?.invoiceNumber || activeOrder.id}</span>
                     <span className="text-slate-500 block text-[11px] font-open-sans mt-0.5">
                       {activeOrder.items?.[0]?.productName || "Aquaforce 1400"} (
                       {activeOrder.items?.[0]?.color || "Yellow"})

@@ -60,7 +60,9 @@ export default function OrderTrackingModal({
     if (!order) return;
     setLoading(true);
     try {
-      const res = await fetch(`/aquaforceforautocare/api/account/orders/${order.id}`);
+      const res = await fetch(
+        `/aquaforceforautocare/api/account/orders?orderId=${encodeURIComponent(order.id)}`
+      );
       const data = await res.json();
       if (data.success && data.tracking) {
         setLiveData(data.tracking);
@@ -203,7 +205,7 @@ export default function OrderTrackingModal({
                 </span>
               </div>
               <p className="text-xs text-slate-500 font-montserrat font-medium tracking-wide">
-                Order ID: {order.id}
+                Order ID: {order.invoiceNumber || order.payment?.invoiceNumber || order.id}
               </p>
             </div>
           </div>

@@ -39,7 +39,10 @@ export async function POST(req: Request) {
           orderStatus: newOrderStatus,
           fulfillment: {
             ...targetOrder.fulfillment,
-            status: newOrderStatus === "delivered" ? "completed" : "processing",
+            status:
+              targetOrder.fulfillment?.status === "completed" || newOrderStatus === "delivered"
+                ? "completed"
+                : "processing",
           },
         });
       }
