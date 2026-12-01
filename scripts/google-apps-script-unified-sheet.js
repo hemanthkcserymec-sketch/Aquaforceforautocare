@@ -272,6 +272,7 @@ function buildPurchaseRowByHeaders(sheet, data, timestamp) {
 
   var headerRow = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
   var row = [];
+  var statusWritten = false;
   var hasWord = function(text, word) {
     return new RegExp("(^|[^a-z0-9])" + word + "([^a-z0-9]|$)").test(text);
   };
@@ -321,6 +322,8 @@ function buildPurchaseRowByHeaders(sheet, data, timestamp) {
       row.push(data.state || "N/A");
     } else if (h.indexOf("pincode") !== -1 || h.indexOf("postal") !== -1 || hasWord(h, "pin") || hasWord(h, "zip")) {
       row.push(cleanPincode);
+    } else if (h.indexOf("fee") !== -1 || h.indexOf("deduction") !== -1 || h.indexOf("net credit") !== -1 || hasWord(h, "note")) {
+      row.push("");
     } else if (hasWord(h, "gst") || h.indexOf("gstin") !== -1 || h.indexOf("gst number") !== -1) {
       row.push(data.gstNumber || "N/A");
     } else if (h.indexOf("courier") !== -1 || h.indexOf("carrier") !== -1 || h.indexOf("partner") !== -1) {
@@ -330,7 +333,12 @@ function buildPurchaseRowByHeaders(sheet, data, timestamp) {
     } else if (h.indexOf("waybill") !== -1 || h.indexOf("tracking") !== -1 || hasWord(h, "awb") || h.indexOf("delhivery") !== -1) {
       row.push(waybill);
     } else if (h.indexOf("status") !== -1) {
-      row.push(data.status || "CONFIRMED");
+      if (!statusWritten) {
+        row.push(data.status || "CONFIRMED");
+        statusWritten = true;
+      } else {
+        row.push("");
+      }
     } else {
       row.push("");
     }
