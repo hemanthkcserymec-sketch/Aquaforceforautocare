@@ -232,7 +232,6 @@ export default function Hero() {
             src="/aquaforceforautocare/images/Hero%20section%20Images/2.1.webp"
             alt="Aquaforce 1400 Promotional Launch Offer 26% OFF"
             fill
-            priority
             quality={100}
             sizes="100vw"
             className="object-cover object-center"
@@ -245,7 +244,6 @@ export default function Hero() {
             src="/aquaforceforautocare/images/Hero%20section%20Images/2.webp"
             alt="Aquaforce 1400 Promotional Launch Offer 26% OFF"
             fill
-            priority
             quality={100}
             sizes="100vw"
             className="object-cover object-center"
@@ -387,7 +385,6 @@ export default function Hero() {
             src="/aquaforceforautocare/images/Hero%20section%20Images/3.1.webp"
             alt="Aquaforce 1400 No Power No Socket"
             fill
-            priority
             quality={100}
             sizes="100vw"
             className="object-cover object-center"
@@ -400,7 +397,6 @@ export default function Hero() {
             src="/aquaforceforautocare/images/Hero%20section%20Images/3.webp"
             alt="Aquaforce 1400 No Power No Socket Driveway Washing Scene"
             fill
-            priority
             quality={100}
             sizes="100vw"
             className="object-cover object-center"
@@ -525,7 +521,6 @@ export default function Hero() {
             src="/aquaforceforautocare/images/Hero%20section%20Images/4.1.webp"
             alt="Aquaforce 1400 Cordless Powerful Portable Bike Washing"
             fill
-            priority
             quality={100}
             sizes="100vw"
             className="object-cover object-center"
@@ -538,7 +533,6 @@ export default function Hero() {
             src="/aquaforceforautocare/images/Hero%20section%20Images/4.webp"
             alt="Aquaforce 1400 Cordless Powerful Portable Adventure Bike Washing"
             fill
-            priority
             quality={100}
             sizes="100vw"
             className="object-cover object-center"

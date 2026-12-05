@@ -1,10 +1,18 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect } from "react";
-import OrderModal from "@/components/OrderModal";
-import MobileVerificationModal from "@/components/MobileVerificationModal";
-import AccountLoginModal from "@/components/account/AccountLoginModal";
+import dynamic from "next/dynamic";
 import { trackClickShopNow } from "@/lib/analytics";
+
+const OrderModal = dynamic(() => import("@/components/OrderModal"), { ssr: false });
+const MobileVerificationModal = dynamic(
+  () => import("@/components/MobileVerificationModal"),
+  { ssr: false }
+);
+const AccountLoginModal = dynamic(
+  () => import("@/components/account/AccountLoginModal"),
+  { ssr: false }
+);
 
 interface VerifiedUser {
   fullName: string;
@@ -182,19 +190,23 @@ export function OrderModalProvider({ children }: { children: React.ReactNode }) 
       )}
 
       {/* Step 1: Mobile Verification Modal */}
-      <MobileVerificationModal
-        isOpen={isVerificationOpen}
-        onClose={() => setIsVerificationOpen(false)}
-        onVerified={handleVerified}
-      />
+      {isVerificationOpen && (
+        <MobileVerificationModal
+          isOpen={isVerificationOpen}
+          onClose={() => setIsVerificationOpen(false)}
+          onVerified={handleVerified}
+        />
+      )}
 
       {/* Step 2: Product & Checkout Modal */}
-      <OrderModal
-        isOpen={isOrderModalOpen}
-        onClose={() => setIsOrderModalOpen(false)}
-        verifiedUser={verifiedUser}
-        startAtCheckout={false}
-      />
+      {isOrderModalOpen && (
+        <OrderModal
+          isOpen={isOrderModalOpen}
+          onClose={() => setIsOrderModalOpen(false)}
+          verifiedUser={verifiedUser}
+          startAtCheckout={false}
+        />
+      )}
     </OrderModalContext.Provider>
   );
 }

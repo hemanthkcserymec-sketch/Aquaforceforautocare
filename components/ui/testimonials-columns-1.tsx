@@ -45,6 +45,7 @@ export const TestimonialsColumn = (props: {
                       height={40}
                       src={image}
                       alt={name}
+                      loading="lazy"
                       className="h-10 w-10 rounded-full object-cover shrink-0"
                     />
                     <div className="flex flex-col font-open-sans min-w-0">

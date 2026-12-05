@@ -7,9 +7,15 @@ export default function Preloader() {
   const [isFinished, setIsFinished] = useState(false);
 
   useEffect(() => {
-    let hideTimer: NodeJS.Timeout;
-    let finishTimer: NodeJS.Timeout;
+    let hideTimer: ReturnType<typeof setTimeout>;
+    let finishTimer: ReturnType<typeof setTimeout>;
     let isCancelled = false;
+
+    const alreadyDone = document.documentElement.classList.contains("promec-preloader-done");
+    if (alreadyDone) {
+      setIsFinished(true);
+      return;
+    }
 
     // Lock scroll during preloading
     const originalHtmlOverflow = document.documentElement.style.overflow;
@@ -17,43 +23,27 @@ export default function Preloader() {
     document.documentElement.style.overflow = "hidden";
     document.body.style.overflow = "hidden";
 
-    const startTime = Date.now();
-    const minDisplayTime = 1400; // Snappy, clean duration
-
-    const handleComplete = () => {
+    const hide = () => {
       if (isCancelled) return;
-      const elapsed = Date.now() - startTime;
-      const remaining = Math.max(0, minDisplayTime - elapsed);
+      document.documentElement.classList.add("promec-preloader-done");
+      setIsHiding(true);
 
-      hideTimer = setTimeout(() => {
+      // Unlock scroll as soon as the smooth fade-out begins
+      document.documentElement.style.overflow = originalHtmlOverflow || "";
+      document.body.style.overflow = originalBodyOverflow || "";
+
+      finishTimer = setTimeout(() => {
         if (isCancelled) return;
-        setIsHiding(true);
-
-        // Unlock scroll as soon as the smooth fade-out begins
-        document.documentElement.style.overflow = originalHtmlOverflow || "";
-        document.body.style.overflow = originalBodyOverflow || "";
-
-        finishTimer = setTimeout(() => {
-          if (isCancelled) return;
-          setIsFinished(true);
-        }, 600);
-      }, remaining);
+        setIsFinished(true);
+      }, 450);
     };
 
-    if (document.readyState === "complete") {
-      handleComplete();
-    } else {
-      window.addEventListener("load", handleComplete);
-    }
-
-    const fallbackTimer = setTimeout(handleComplete, 2500);
+    hideTimer = setTimeout(hide, 900);
 
     return () => {
       isCancelled = true;
-      window.removeEventListener("load", handleComplete);
       clearTimeout(hideTimer);
       clearTimeout(finishTimer);
-      clearTimeout(fallbackTimer);
       document.documentElement.style.overflow = originalHtmlOverflow || "";
       document.body.style.overflow = originalBodyOverflow || "";
     };
@@ -76,9 +66,8 @@ export default function Preloader() {
         zIndex: 99999,
         backgroundColor: "#000000",
         userSelect: "none",
-        transition: "opacity 600ms cubic-bezier(0.16, 1, 0.3, 1)",
-        opacity: isHiding ? 0 : 1,
-        pointerEvents: isHiding ? "none" : "auto",
+        transition: "opacity 450ms cubic-bezier(0.16, 1, 0.3, 1)",
+        ...(isHiding ? { opacity: 0, pointerEvents: "none" } : {}),
         overflow: "hidden",
       }}
     >

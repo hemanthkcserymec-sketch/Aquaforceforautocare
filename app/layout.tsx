@@ -1,10 +1,53 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
+import {
+  Inter,
+  Montserrat,
+  Montserrat_Alternates,
+  Open_Sans,
+  Unbounded,
+} from "next/font/google";
 import "./globals.css";
 import { OrderModalProvider } from "@/context/OrderModalContext";
 import { BulkEnquiryProvider } from "@/context/BulkEnquiryContext";
 import Preloader from "@/components/Preloader";
 import GoogleAnalytics from "@/components/GoogleAnalytics";
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700", "800", "900"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const montserrat = Montserrat({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700", "800", "900"],
+  style: ["normal", "italic"],
+  variable: "--font-montserrat",
+  display: "swap",
+});
+
+const montserratAlternates = Montserrat_Alternates({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700", "800", "900"],
+  variable: "--font-montserrat-alternates",
+  display: "swap",
+});
+
+const openSans = Open_Sans({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700", "800"],
+  variable: "--font-open-sans",
+  display: "swap",
+});
+
+const unbounded = Unbounded({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800", "900"],
+  variable: "--font-unbounded",
+  display: "swap",
+});
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -36,14 +79,20 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className="scroll-smooth">
+    <html
+      lang="en"
+      className={`scroll-smooth ${inter.variable} ${montserrat.variable} ${montserratAlternates.variable} ${openSans.variable} ${unbounded.variable}`}
+    >
       <head>
         {/* Google tag (gtag.js) - GTM-W9LLLTN9 */}
-        <script
-          async
+        <Script
+          id="google-tag-manager-js"
+          strategy="afterInteractive"
           src="https://www.googletagmanager.com/gtm.js?id=GTM-W9LLLTN9"
         />
-        <script
+        <Script
+          id="google-tag-manager"
+          strategy="afterInteractive"
           dangerouslySetInnerHTML={{
             __html: `
               window.dataLayer = window.dataLayer || [];
@@ -82,23 +131,50 @@ export default function RootLayout({
         </noscript>
         {/* Google Analytics 4 (GA4) */}
         <GoogleAnalytics />
-        {/* Google Fonts */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Montserrat+Alternates:wght@300;400;500;600;700;800;900&family=Montserrat:ital,wght@0,300..900;1,300..900&family=Open+Sans:wght@300;400;500;600;700;800&family=Unbounded:wght@400;500;600;700;800;900&display=swap"
-          rel="stylesheet"
-        />
         <style dangerouslySetInnerHTML={{ __html: `
           @keyframes preloader-slide {
             0% { transform: translateX(-10%); }
             50% { transform: translateX(130%); }
             100% { transform: translateX(290%); }
           }
+          @keyframes preloader-failsafe {
+            0%, 82% { opacity: 1; visibility: visible; pointer-events: auto; }
+            100% { opacity: 0; visibility: hidden; pointer-events: none; }
+          }
+          #promec-preloader {
+            animation: preloader-failsafe 3.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+          }
+          html.promec-preloader-done #promec-preloader {
+            opacity: 0 !important;
+            visibility: hidden !important;
+            pointer-events: none !important;
+            transition: opacity 450ms cubic-bezier(0.16, 1, 0.3, 1), visibility 450ms ease;
+          }
+          html.promec-preloader-done,
+          html.promec-preloader-done body {
+            overflow: auto !important;
+          }
         ` }} />
       </head>
       <body className="antialiased font-sans">
         <Preloader />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function(){
+                function dismiss(){
+                  document.documentElement.classList.add('promec-preloader-done');
+                }
+                if(document.readyState==='interactive'||document.readyState==='complete'){
+                  setTimeout(dismiss,900);
+                }else{
+                  document.addEventListener('DOMContentLoaded',function(){setTimeout(dismiss,900);},{once:true});
+                }
+                setTimeout(dismiss,2200);
+              })();
+            `,
+          }}
+        />
         <OrderModalProvider>
           <BulkEnquiryProvider>{children}</BulkEnquiryProvider>
         </OrderModalProvider>

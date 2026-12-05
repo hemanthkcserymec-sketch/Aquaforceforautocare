@@ -26,7 +26,6 @@ export default function CTABanner() {
               src="/aquaforceforautocare/images/bottom-cta-mobile.webp"
               alt="Aquaforce 1400 Portable Pressure Washer"
               fill
-              priority
               quality={100}
               sizes="(max-width: 640px) 100vw, 420px"
               className="object-cover object-top z-0"
@@ -67,7 +66,6 @@ export default function CTABanner() {
               src="/aquaforceforautocare/images/bottom-cta-desktop.webp"
               alt="Aquaforce 1400 Portable Pressure Washer"
               fill
-              priority
               quality={100}
               sizes="(max-width: 1280px) 100vw, 1280px"
               className="object-cover object-left z-0"

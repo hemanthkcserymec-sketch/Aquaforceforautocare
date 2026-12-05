@@ -267,8 +267,8 @@ export default function Header() {
                 src="/aquaforceforautocare/images/user-3d-avatar.png"
                 alt="My Account"
                 fill
+                sizes="42px"
                 className="object-contain drop-shadow transition-transform group-hover:scale-105"
-                priority
               />
             </div>
           </button>
