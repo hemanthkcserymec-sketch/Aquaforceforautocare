@@ -46,7 +46,29 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   });
 }
 
+const inFlightFulfillments = new Map<string, Promise<FulfillmentResult>>();
+
 export async function executeOrderFulfillment(
+  orderId: string,
+  options?: FulfillmentOptions
+): Promise<FulfillmentResult> {
+  if (!options?.force) {
+    const existing = inFlightFulfillments.get(orderId);
+    if (existing) {
+      return existing;
+    }
+  }
+
+  const runPromise = executeOrderFulfillmentInternal(orderId, options).finally(() => {
+    inFlightFulfillments.delete(orderId);
+  });
+  if (!options?.force) {
+    inFlightFulfillments.set(orderId, runPromise);
+  }
+  return runPromise;
+}
+
+async function executeOrderFulfillmentInternal(
   orderId: string,
   options?: FulfillmentOptions
 ): Promise<FulfillmentResult> {
@@ -63,25 +85,24 @@ export async function executeOrderFulfillment(
     return { success: false, error: `Order ${orderId} not found.` };
   }
 
+  if (order.id !== orderId && !options?.force) {
+    const activeByCanonical = inFlightFulfillments.get(order.id);
+    if (activeByCanonical) {
+      return activeByCanonical;
+    }
+  }
+
   const displayOrderId =
     assignedInvoiceNumber ||
     order.invoiceNumber ||
     order.payment?.invoiceNumber ||
     order.id;
 
-  // Check if order is already completely fulfilled across all critical channels
-  const isAlreadyFullyCompleted =
-    order.fulfillment.status === "completed" &&
-    !!order.fulfillment.googleSheetSynced &&
-    !!order.fulfillment.invoiceEmailSent &&
-    !!order.fulfillment.emailSent &&
-    !!order.fulfillment.smsSent &&
-    !!order.fulfillment.whatsappSent &&
-    !!order.payment.razorpayInvoiceId;
-
-  if (isAlreadyFullyCompleted && !options?.force) {
+  // Idempotency Mutex Lock (atomic across serverless instances)
+  const lockAcquired = await orderStore.claimFulfillmentLock(order.id, options?.force);
+  if (!lockAcquired) {
     console.log(
-      `[Fulfillment] Order ${displayOrderId} (${order.id}) is already fully fulfilled across all channels. Skipping.`
+      `[Fulfillment] Lock already completed/active for ${displayOrderId} (${order.id}). Current status: ${order.fulfillment.status}`
     );
     return {
       success: true,
@@ -99,124 +120,451 @@ export async function executeOrderFulfillment(
     };
   }
 
-  // Idempotency Mutex Lock (supports recovering from stale locks >60s or failed sheet/invoice email)
-  const lockAcquired = await orderStore.claimFulfillmentLock(order.id, options?.force);
-  if (!lockAcquired) {
-    console.log(
-      `[Fulfillment] Lock could not be acquired for ${displayOrderId} (${order.id}). Current status: ${order.fulfillment.status}`
-    );
-    return {
-      success: true,
-      skipped: true,
-      invoiceNumber: displayOrderId,
-      waybill: order.fulfillment.waybill,
-      shipmentId: order.fulfillment.shipmentId,
-      invoiceId: order.payment.razorpayInvoiceId,
-      invoiceUrl: order.payment.razorpayInvoiceUrl,
-      invoiceEmailSent: order.fulfillment.invoiceEmailSent,
-      googleSheetSynced: order.fulfillment.googleSheetSynced,
+  console.log(`[Fulfillment] Starting pipeline for ${displayOrderId} (ref ${order.id})...`);
+
+  try {
+    const isCod = order.payment.method === "COD_ADVANCE";
+    const primaryItem = order.items[0] || {
+      productName: "AquaForce 1400 Cordless High Pressure Washer System",
+      color: "Yellow",
+      quantity: 1,
     };
-  }
+    const resolvedProductName =
+      !primaryItem.productName || /aquaforce/i.test(primaryItem.productName)
+        ? "AquaForce 1400 Cordless High Pressure Washer System"
+        : primaryItem.productName;
 
-  console.log(`[Fulfillment] Starting multi-channel pipeline for ${displayOrderId} (ref ${order.id})...`);
-
-  const isCod = order.payment.method === "COD_ADVANCE";
-  const primaryItem = order.items[0] || {
-    productName: "Cordless AquaForce 1400",
-    color: "Yellow",
-    quantity: 1,
-  };
-
-  const finalTotalInINR = Math.round(order.pricing?.finalTotalInINR || 0);
-  const codFeeInINR = Math.round(order.pricing?.codFeeInINR || 0);
-  const paidFromPaise = Math.round(
-    (order.payment?.amountPaidInPaise || order.payment?.amountRequiredInPaise || 0) / 100
-  );
-  const advanceAmount = isCod
-    ? paidFromPaise > 0
+    const finalTotalInINR = Math.round(order.pricing?.finalTotalInINR || 0);
+    const codFeeInINR = Math.round(order.pricing?.codFeeInINR || 0);
+    const paidFromPaise = Math.round(
+      (order.payment?.amountPaidInPaise || order.payment?.amountRequiredInPaise || 0) / 100
+    );
+    const advanceAmount = isCod
+      ? paidFromPaise > 0
+        ? paidFromPaise
+        : Math.round(finalTotalInINR * 0.1)
+      : paidFromPaise > 0
       ? paidFromPaise
-      : Math.round(finalTotalInINR * 0.1)
-    : paidFromPaise > 0
-    ? paidFromPaise
-    : finalTotalInINR;
+      : finalTotalInINR;
 
-  const dueFromPaise = Math.round((order.payment?.amountDueInPaise || 0) / 100);
-  const codBalance = isCod
-    ? dueFromPaise > 0
-      ? dueFromPaise
-      : Math.max(0, finalTotalInINR - advanceAmount)
-    : 0;
+    const dueFromPaise = Math.round((order.payment?.amountDueInPaise || 0) / 100);
+    const codBalance = isCod
+      ? dueFromPaise > 0
+        ? dueFromPaise
+        : Math.max(0, finalTotalInINR - advanceAmount)
+      : 0;
 
-  let resolvedWaybill = order.fulfillment.waybill || "";
-  const resolvedShipmentId = order.fulfillment.shipmentId || "";
-  let googleSheetSuccess = !!order.fulfillment.googleSheetSynced;
-  let emailSuccess = !!order.fulfillment.emailSent;
-  let invoiceEmailSuccess = !!order.fulfillment.invoiceEmailSent;
-  let smsSuccess = !!order.fulfillment.smsSent;
-  let whatsappSuccess = !!order.fulfillment.whatsappSent;
-  let invoiceSuccess = !!order.payment.razorpayInvoiceId;
-  let invoiceId = order.payment.razorpayInvoiceId || "";
-  let invoiceUrl = order.payment.razorpayInvoiceUrl || "";
+    let resolvedWaybill = order.fulfillment.waybill || "";
+    let resolvedShipmentId = order.fulfillment.shipmentId || "";
+    let fulfillmentError = "";
+    let googleSheetSuccess = Boolean(order.fulfillment.googleSheetSynced);
+    let emailSuccess = Boolean(order.fulfillment.emailSent);
+    let invoiceEmailSuccess = Boolean(order.fulfillment.invoiceEmailSent);
+    let smsSuccess = Boolean(order.fulfillment.smsSent);
+    let whatsappSuccess = Boolean(order.fulfillment.whatsappSent);
+    let invoiceSuccess = Boolean(order.payment.razorpayInvoiceId);
+    let invoiceId = order.payment.razorpayInvoiceId || "";
+    let invoiceUrl = order.payment.razorpayInvoiceUrl || "";
 
-  const orderForDownstream = {
-    ...order,
-    invoiceNumber: displayOrderId,
-    payment: {
-      ...order.payment,
+    const orderForDownstream = {
+      ...order,
       invoiceNumber: displayOrderId,
-    },
-  };
+      payment: {
+        ...order.payment,
+        invoiceNumber: displayOrderId,
+      },
+    };
 
-  const tasks: Promise<any>[] = [];
+    // Stage 1: Order Confirmation (WhatsApp + SMS + Confirmation Email) & GST Tax Invoice Email
+    const stage1Tasks: Promise<any>[] = [];
 
-  // Channel 1: Delhivery Shipment -> Google Sheets Webhook Log (with reliable timeouts)
-  const sheetUrl =
-    process.env.GOOGLE_SHEET_PURCHASE_URL ||
-    process.env.GOOGLE_SHEET_MAIN_URL ||
-    process.env.GOOGLE_SHEET_URL ||
-    "https://script.google.com/macros/s/AKfycbznxHf0_VV6TD9BDV37KK27v1bEbgiI-VAxfGMXQV794vLFRahrf0M4wrKasTddjOypVQ/exec";
-
-  tasks.push(
-    (async () => {
-      if (!resolvedWaybill || options?.force) {
-        try {
-          const shipResult = await withTimeout(
-            createDelhiveryShipment({
-              orderId: displayOrderId,
-              fullName: order.customer.fullName,
-              email: order.customer.email,
-              phone: order.customer.phone,
-              altPhone: order.customer.altPhone,
-              deliveryAddress: order.customer.shippingAddress,
-              city: order.customer.city,
-              state: order.customer.state,
-              pincode: order.customer.pincode,
-              product: `${primaryItem.productName} (${primaryItem.color})`,
-              quantity: primaryItem.quantity,
-              amount: finalTotalInINR,
-              paymentMode: isCod ? "COD" : "Pre-paid",
-              codAmount: codBalance,
-              advanceAmount,
-            }),
-            8000,
-            "Delhivery"
-          );
-
-          if (shipResult.success && shipResult.waybill) {
-            resolvedWaybill = shipResult.waybill;
-            console.log(`[Fulfillment] Delhivery shipment manifested: ${resolvedWaybill}`);
-          } else {
-            console.warn(
-              "[Fulfillment] Delhivery creation notice:",
-              shipResult.error || "No waybill generated"
-            );
+    // Razorpay Tax Invoice + Direct HTML Tax Invoice Email via SMTP
+    if (!invoiceId || !invoiceEmailSuccess || options?.force) {
+      stage1Tasks.push(
+        (async () => {
+          const canRunInvoice = await orderStore.claimChannelLock(order.id, "INVOICE");
+          if (!canRunInvoice) {
+            const refreshed = await orderStore.getOrderById(order.id);
+            if (refreshed?.payment?.razorpayInvoiceId) {
+              invoiceId = refreshed.payment.razorpayInvoiceId;
+              invoiceSuccess = true;
+            }
+            if (refreshed?.payment?.razorpayInvoiceUrl) {
+              invoiceUrl = refreshed.payment.razorpayInvoiceUrl;
+            }
+            if (refreshed?.fulfillment?.invoiceEmailSent) {
+              invoiceEmailSuccess = true;
+            }
+            return;
           }
-        } catch (shipErr: any) {
-          console.warn("[Fulfillment] Delhivery note:", shipErr?.message || shipErr);
+          let channelDone = false;
+          try {
+            const invRes = await withTimeout(
+              generateAndSendRazorpayInvoice({
+                order: orderForDownstream,
+                paymentId: order.payment.razorpayPaymentId,
+                persist: false,
+              }),
+              20000,
+              "Razorpay & Direct Tax Invoice"
+            );
+            if (invRes?.invoiceId) {
+              invoiceId = invRes.invoiceId;
+              invoiceUrl = invRes.invoiceUrl || invoiceUrl;
+              invoiceSuccess = true;
+            }
+            if (invRes?.invoiceEmailSent) {
+              invoiceEmailSuccess = true;
+            }
+            const needsEmail = Boolean(order.customer?.email?.includes("@"));
+            channelDone = Boolean(invoiceId) && (!needsEmail || invoiceEmailSuccess);
+          } catch (invErr: any) {
+            console.warn("[Fulfillment] Invoice task notice:", invErr?.message || invErr);
+          } finally {
+            await orderStore.markChannelResult(order.id, "INVOICE", channelDone).catch(() => {});
+          }
+        })()
+      );
+    }
+
+    // AiSensy WhatsApp Notification
+    const aisensyApiKey = process.env.AISENSY_API_KEY || "";
+    const aisensyCampaign = process.env.AISENSY_CAMPAIGN_NAME || DEFAULT_AISENSY_CAMPAIGN;
+
+    if (aisensyApiKey && order.customer.phone && (!whatsappSuccess || options?.force)) {
+      stage1Tasks.push(
+        (async () => {
+          const canSendWa = await orderStore.claimChannelLock(order.id, "WHATSAPP");
+          if (!canSendWa) {
+            const refreshed = await orderStore.getOrderById(order.id);
+            whatsappSuccess = Boolean(refreshed?.fulfillment?.whatsappSent);
+            return;
+          }
+          try {
+            const cleanPhone = order.customer.phone.replace(/\D/g, "");
+            const destination = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+            const deliveryDate = new Date();
+            deliveryDate.setDate(deliveryDate.getDate() + 5);
+            const estimatedDelivery = deliveryDate.toLocaleDateString("en-IN", {
+              timeZone: "Asia/Kolkata",
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+            });
+
+            const sanitizeWhatsAppParam = (val: any, fallback = "-"): string => {
+              if (val === undefined || val === null) return fallback;
+              const str = String(val)
+                .replace(/[\r\n\t]+/g, ", ")
+                .replace(/,\s*,+/g, ", ")
+                .replace(/\s{2,}/g, " ")
+                .trim();
+              return str.length > 0 ? str : fallback;
+            };
+
+            const fullAddress = sanitizeWhatsAppParam(
+              `${order.customer.shippingAddress}, ${order.customer.city}, ${order.customer.state} - ${order.customer.pincode}`
+            );
+
+            const bannerUrl =
+              process.env.WHATSAPP_BANNER_IMAGE_URL ||
+              "https://promectools.in/aquaforceforautocare/images/order-confirmation-banner.png";
+
+            const waRes = await fetch("https://backend.aisensy.com/campaign/t1/api/v2", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: AbortSignal.timeout(8000),
+              body: JSON.stringify({
+                apiKey: aisensyApiKey,
+                campaignName: aisensyCampaign,
+                destination,
+                userName: sanitizeWhatsAppParam(order.customer.fullName, "Customer"),
+                templateParams: [
+                  sanitizeWhatsAppParam(order.customer.fullName, "Customer"),
+                  sanitizeWhatsAppParam(
+                    `${resolvedProductName} (${primaryItem.color || "Yellow"})`,
+                    "AquaForce 1400"
+                  ),
+                  sanitizeWhatsAppParam(String(primaryItem.quantity), "1"),
+                  sanitizeWhatsAppParam(displayOrderId, "-"),
+                  fullAddress,
+                  sanitizeWhatsAppParam(estimatedDelivery, "5-7 business days"),
+                ],
+                media: {
+                  url: bannerUrl,
+                  filename: "Promec Tools WhatsApp Template Image.png",
+                },
+              }),
+            });
+            const waData = await waRes.json().catch(() => null);
+            if (waRes.ok || waData?.success || waData?.status === "submitted") {
+              whatsappSuccess = true;
+            }
+          } catch (waErr: any) {
+            console.error("[Fulfillment] AiSensy WhatsApp exception:", waErr?.message || waErr);
+          } finally {
+            await orderStore.markChannelResult(order.id, "WHATSAPP", whatsappSuccess).catch(() => {});
+          }
+        })()
+      );
+    }
+
+    // YourBulkSMS SMS Notification
+    const smsAuthKey = process.env.YOURBULKSMS_AUTH_KEY || "3236524f4d454338373214";
+    const senderId = process.env.YOURBULKSMS_SENDER_ID || DEFAULT_YOURBULKSMS_SENDER_ID;
+    const route = process.env.YOURBULKSMS_ROUTE || DEFAULT_YOURBULKSMS_ROUTE;
+    const templateId = process.env.YOURBULKSMS_TEMPLATE_ID || DEFAULT_YOURBULKSMS_TEMPLATE_ID;
+
+    if (smsAuthKey && order.customer.phone && (!smsSuccess || options?.force)) {
+      stage1Tasks.push(
+        (async () => {
+          const canSendSms = await orderStore.claimChannelLock(order.id, "SMS");
+          if (!canSendSms) {
+            const refreshed = await orderStore.getOrderById(order.id);
+            smsSuccess = Boolean(refreshed?.fulfillment?.smsSent);
+            return;
+          }
+          try {
+            const cleanPhone = order.customer.phone.replace(/\D/g, "").slice(-10);
+            const formattedAmount = finalTotalInINR.toLocaleString("en-IN");
+            const message = `Dear ${order.customer.fullName}, your order #${displayOrderId} for ${resolvedProductName} (Rs.${formattedAmount}) has been confirmed! Thank you for choosing Promec India.`;
+
+            const smsUrl = new URL("http://control.yourbulksms.com/api/sendhttp.php");
+            smsUrl.searchParams.append("authkey", smsAuthKey);
+            smsUrl.searchParams.append("mobiles", cleanPhone);
+            smsUrl.searchParams.append("message", message);
+            smsUrl.searchParams.append("sender", senderId);
+            smsUrl.searchParams.append("route", route);
+            smsUrl.searchParams.append("country", "91");
+            if (templateId) smsUrl.searchParams.append("DLT_TE_ID", templateId);
+
+            const smsRes = await fetch(smsUrl.toString(), {
+              method: "GET",
+              signal: AbortSignal.timeout(8000),
+            });
+            if (smsRes.ok) smsSuccess = true;
+          } catch (smsErr: any) {
+            console.error("[Fulfillment] SMS exception:", smsErr?.message || smsErr);
+          } finally {
+            await orderStore.markChannelResult(order.id, "SMS", smsSuccess).catch(() => {});
+          }
+        })()
+      );
+    }
+
+    await Promise.allSettled(stage1Tasks);
+
+    // Nodemailer Order Confirmation Email
+    const smtpUser = (process.env.SMTP_USER || "").trim();
+    const smtpPass = (process.env.SMTP_PASS || "").replace(/\s+/g, "");
+
+    if (smtpUser && smtpPass && order.customer.email && (!emailSuccess || options?.force)) {
+      const canSendConfEmail = await orderStore.claimChannelLock(order.id, "CONF_EMAIL");
+      if (!canSendConfEmail) {
+        const refreshed = await orderStore.getOrderById(order.id);
+        emailSuccess = Boolean(refreshed?.fulfillment?.emailSent);
+      } else {
+        try {
+        const smtpPort = Number(process.env.SMTP_PORT) || 465;
+        const transporter = nodemailer.createTransport({
+          host: process.env.SMTP_HOST || "smtp.gmail.com",
+          port: smtpPort,
+          secure: smtpPort === 465,
+          auth: { user: smtpUser, pass: smtpPass },
+          connectionTimeout: 10000,
+          greetingTimeout: 10000,
+          socketTimeout: 15000,
+        });
+
+        const formattedAmount = finalTotalInINR.toLocaleString("en-IN");
+        const logoPath = path.join(process.cwd(), "public", "images", "promec-badge-logo.png");
+        const hasLogo = fs.existsSync(logoPath);
+        const attachments: any[] = [];
+        if (hasLogo) {
+          attachments.push({
+            filename: "promec-logo.png",
+            path: logoPath,
+            cid: "promecLogo",
+            contentType: "image/png",
+            contentDisposition: "inline",
+          });
+        }
+
+        const invoiceLink = `${(
+          process.env.NEXT_PUBLIC_BASE_URL || "https://promectools.in/aquaforceforautocare"
+        ).replace(/\/+$/, "")}/invoices/${encodeURIComponent(
+          displayOrderId
+        )}?orderId=${encodeURIComponent(order.id)}`;
+
+        await transporter.sendMail({
+          from: `"PROMEC India" <${smtpUser}>`,
+          to: order.customer.email,
+          subject: `Order Confirmed: ${resolvedProductName} [${displayOrderId}]`,
+          attachments,
+          text: `Dear ${order.customer.fullName},\n\nYour order ${displayOrderId} for ${resolvedProductName} (₹${formattedAmount}) has been confirmed!\n\nDelivery Address: ${order.customer.shippingAddress}, ${order.customer.city}, ${order.customer.state} - ${order.customer.pincode}\nWaybill/Tracking: ${resolvedWaybill || "Generating shortly"}\n\nThank you for choosing PROMEC India.`,
+          html: `
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff;">
+              <div style="text-align: center; padding-bottom: 20px; border-bottom: 2px solid #0066cc;">
+                ${
+                  hasLogo
+                    ? `<img src="cid:promecLogo" alt="PROMEC" style="height: 42px; width: auto; max-width: 250px; display: inline-block; border: 0;" />`
+                    : `<h1 style="color: #0066cc; margin: 0; font-size: 26px; font-weight: 900; letter-spacing: 1px;">PROMEC</h1>`
+                }
+              </div>
+
+              <div style="padding: 24px 0;">
+                <h2 style="color: #0f172a; font-size: 20px; margin-top: 0; font-weight: 700;">Order Confirmed ${displayOrderId}</h2>
+                <p style="color: #475569; font-size: 14px; line-height: 1.5;">
+                  Dear <strong>${order.customer.fullName}</strong>,<br/>
+                  Thank you for purchasing the <strong>${resolvedProductName}</strong>. Your order is confirmed and our dispatch team is preparing your package for express delivery.
+                </p>
+
+                <table style="width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14px;">
+                  <thead>
+                    <tr style="background: #f8fafc; border-bottom: 2px solid #cbd5e1; text-align: left;">
+                      <th style="padding: 10px; color: #475569;">Item</th>
+                      <th style="padding: 10px; color: #475569; text-align: center;">Qty</th>
+                      <th style="padding: 10px; color: #475569; text-align: right;">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr style="border-bottom: 1px solid #e2e8f0;">
+                      <td style="padding: 12px 10px;">
+                        <strong>${resolvedProductName} (${primaryItem.color || "Yellow"})</strong><br/>
+                        <span style="color: #64748b; font-size: 12px;">Includes 1-Year Comprehensive Warranty</span>
+                      </td>
+                      <td style="padding: 12px 10px; text-align: center;">${primaryItem.quantity}</td>
+                      <td style="padding: 12px 10px; text-align: right; font-weight: bold;">₹${formattedAmount}</td>
+                    </tr>
+                    <tr style="border-bottom: 2px solid #cbd5e1; background: #f8fafc;">
+                      <td colspan="2" style="padding: 12px 10px; font-weight: bold; text-align: right;">Total Amount:</td>
+                      <td style="padding: 12px 10px; text-align: right; font-weight: bold; color: #0066cc; font-size: 16px;">₹${formattedAmount}</td>
+                    </tr>
+                    ${
+                      isCod
+                        ? `<tr><td colspan="2" style="padding:8px 10px;text-align:right;color:#166534;font-weight:600;">Advance Paid Online:</td><td style="padding:8px 10px;text-align:right;color:#166534;font-weight:700;">₹${advanceAmount.toLocaleString("en-IN")}</td></tr>
+                           <tr><td colspan="2" style="padding:8px 10px;text-align:right;color:#b45309;font-weight:700;">COD Balance Due on Delivery:</td><td style="padding:8px 10px;text-align:right;color:#b45309;font-weight:800;">₹${codBalance.toLocaleString("en-IN")}</td></tr>`
+                        : ""
+                    }
+                  </tbody>
+                </table>
+
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin-top: 16px; font-size: 13px; color: #334155;">
+                  <strong>Delivery Address:</strong><br/>
+                  ${order.customer.shippingAddress}, ${order.customer.city}, ${order.customer.state} - ${order.customer.pincode}
+                </div>
+
+                <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 14px; margin-top: 16px; font-size: 13px; color: #1e40af;">
+                  <strong>Warranty Protection:</strong> 1-Year Pan-India Doorstep Replacement Warranty backed by AMEC Mobility Private Limited.
+                </div>
+
+                <div style="text-align: center; margin-top: 20px;">
+                  <a href="${invoiceLink}" target="_blank" style="display: inline-block; background-color: #2371ec; color: #ffffff; text-decoration: none; font-weight: bold; font-size: 13px; padding: 11px 24px; border-radius: 8px;">
+                    View &amp; Download Official Tax Invoice
+                  </a>
+                </div>
+              </div>
+
+              <div style="text-align: center; border-top: 1px solid #e2e8f0; padding-top: 16px; font-size: 12px; color: #94a3b8;">
+                &copy; 2026 AMEC MOBILITY PRIVATE LIMITED &bull; Nagpur, Maharashtra, India<br/>
+                Helpline: +91 7387588963 | Email: promec.india@gmail.com
+              </div>
+            </div>
+          `,
+        });
+        emailSuccess = true;
+      } catch (emailErr: any) {
+        console.error("[Fulfillment] Confirmation email exception:", emailErr?.message || emailErr);
+      } finally {
+        await orderStore.markChannelResult(order.id, "CONF_EMAIL", emailSuccess).catch(() => {});
+      }
+      }
+    }
+
+    // Stage 2: Atomic Delhivery Shipment Creation -> Google Sheet Sync
+    if (!resolvedWaybill || options?.force) {
+      const canCreateCourier = options?.force
+        ? true
+        : await orderStore.claimDelhiveryLock(order.id);
+      if (!canCreateCourier) {
+        console.log(
+          `[Fulfillment] Delhivery creation already claimed/completed for ${displayOrderId}.`
+        );
+        const refreshed = await orderStore.getOrderById(order.id);
+        resolvedWaybill = refreshed?.fulfillment?.waybill || "";
+        resolvedShipmentId = refreshed?.fulfillment?.shipmentId || resolvedWaybill;
+      } else {
+        try {
+          try {
+            const shipResult = await withTimeout(
+              createDelhiveryShipment({
+                orderId: displayOrderId,
+                fullName: order.customer.fullName,
+                email: order.customer.email,
+                phone: order.customer.phone,
+                altPhone: order.customer.altPhone,
+                deliveryAddress: order.customer.shippingAddress,
+                city: order.customer.city,
+                state: order.customer.state,
+                pincode: order.customer.pincode,
+                product: `${resolvedProductName} (${primaryItem.color || "Yellow"})`,
+                quantity: primaryItem.quantity,
+                amount: finalTotalInINR,
+                paymentMode: isCod ? "COD" : "Pre-paid",
+                codAmount: codBalance,
+                advanceAmount,
+              }),
+              12000,
+              "Delhivery"
+            );
+
+            if (shipResult.success && shipResult.waybill) {
+              resolvedWaybill = String(shipResult.waybill);
+              resolvedShipmentId = String(shipResult.waybill);
+              fulfillmentError = "";
+              console.log(`[Fulfillment] Delhivery shipment manifested: ${resolvedWaybill}`);
+            } else {
+              fulfillmentError = shipResult.error || "No waybill generated";
+              console.warn("[Fulfillment] Delhivery creation notice:", fulfillmentError);
+            }
+          } catch (shipErr: any) {
+            fulfillmentError = shipErr?.message || "Delhivery API call failed";
+            console.warn("[Fulfillment] Delhivery note:", fulfillmentError);
+          }
+        } finally {
+          await orderStore
+            .markDelhiveryResult(
+              order.id,
+              Boolean(resolvedWaybill),
+              resolvedWaybill
+                ? {
+                    waybill: resolvedWaybill,
+                    shipmentId: resolvedShipmentId,
+                  }
+                : undefined
+            )
+            .catch(() => {});
         }
       }
+    }
 
-      if (sheetUrl && (!googleSheetSuccess || options?.force)) {
+    const sheetUrl =
+      process.env.GOOGLE_SHEET_PURCHASE_URL ||
+      process.env.GOOGLE_SHEET_MAIN_URL ||
+      process.env.GOOGLE_SHEET_URL ||
+      "https://script.google.com/macros/s/AKfycbznxHf0_VV6TD9BDV37KK27v1bEbgiI-VAxfGMXQV794vLFRahrf0M4wrKasTddjOypVQ/exec";
+
+    if (sheetUrl && (!googleSheetSuccess || options?.force)) {
+      const canSyncSheet = options?.force
+        ? true
+        : await orderStore.claimSheetSyncLock(order.id);
+      if (!canSyncSheet) {
+        console.log(
+          `[Fulfillment] Google Sheet sync already claimed/completed for ${displayOrderId}.`
+        );
+        const refreshed = await orderStore.getOrderById(order.id);
+        googleSheetSuccess = Boolean(refreshed?.fulfillment?.googleSheetSynced);
+      } else {
         try {
           const timestamp = new Date().toLocaleString("en-IN", {
             timeZone: "Asia/Kolkata",
@@ -252,7 +600,7 @@ export async function executeOrderFulfillment(
             state: order.customer.state,
             pincode: order.customer.pincode,
             gstNumber: order.customer.gstNumber || "N/A",
-            product: `${primaryItem.productName} (${primaryItem.color})`,
+            product: `${resolvedProductName} (${primaryItem.color || "Yellow"})`,
             quantity: primaryItem.quantity,
             amount: finalTotalInINR,
             status: isCod ? "10% Advance Paid - COD Balance Pending" : "Paid & Confirmed",
@@ -274,306 +622,88 @@ export async function executeOrderFulfillment(
           }
           if (sheetRes.ok && parsed?.success !== false) {
             googleSheetSuccess = true;
+            await orderStore.markSheetSyncResult(order.id, true, {
+              waybill: resolvedWaybill,
+              shipmentId: resolvedShipmentId,
+            });
             console.log(`[Fulfillment] Google Sheet logged for ${displayOrderId}`);
           } else {
+            await orderStore.markSheetSyncResult(order.id, false);
             console.error("[Fulfillment] Google Sheet non-success response:", sheetRes.status, rawText);
           }
         } catch (sheetErr: any) {
+          await orderStore.markSheetSyncResult(order.id, false).catch(() => {});
           console.error("[Fulfillment] Google Sheet sync failed:", sheetErr?.message || sheetErr);
         }
       }
-    })()
-  );
-
-  // Channel 2: Razorpay Tax Invoice + Direct HTML Tax Invoice Email via SMTP
-  if (!invoiceId || !invoiceEmailSuccess || options?.force) {
-    tasks.push(
-      (async () => {
-        try {
-          const invRes = await withTimeout(
-            generateAndSendRazorpayInvoice({
-              order: orderForDownstream,
-              paymentId: order.payment.razorpayPaymentId,
-              persist: false,
-            }),
-            20000,
-            "Razorpay & Direct Tax Invoice"
-          );
-          if (invRes?.invoiceId) {
-            invoiceId = invRes.invoiceId;
-            invoiceUrl = invRes.invoiceUrl || invoiceUrl;
-            invoiceSuccess = true;
-          }
-          if (invRes?.invoiceEmailSent) {
-            invoiceEmailSuccess = true;
-          }
-        } catch (invErr: any) {
-          console.warn("[Fulfillment] Invoice task notice:", invErr?.message || invErr);
-        }
-      })()
-    );
-  }
-
-  // Channel 3: AiSensy WhatsApp Notification
-  const aisensyApiKey = process.env.AISENSY_API_KEY || "";
-  const aisensyCampaign = process.env.AISENSY_CAMPAIGN_NAME || DEFAULT_AISENSY_CAMPAIGN;
-
-  if (aisensyApiKey && order.customer.phone && (!whatsappSuccess || options?.force)) {
-    tasks.push(
-      (async () => {
-        try {
-          const cleanPhone = order.customer.phone.replace(/\D/g, "");
-          const destination = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
-          const deliveryDate = new Date();
-          deliveryDate.setDate(deliveryDate.getDate() + 5);
-          const estimatedDelivery = deliveryDate.toLocaleDateString("en-IN", {
-            timeZone: "Asia/Kolkata",
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-          });
-
-          const sanitizeWhatsAppParam = (val: any, fallback = "-"): string => {
-            if (val === undefined || val === null) return fallback;
-            const str = String(val)
-              .replace(/[\r\n\t]+/g, ", ")
-              .replace(/,\s*,+/g, ", ")
-              .replace(/\s{2,}/g, " ")
-              .trim();
-            return str.length > 0 ? str : fallback;
-          };
-
-          const fullAddress = sanitizeWhatsAppParam(
-            `${order.customer.shippingAddress}, ${order.customer.city}, ${order.customer.state} - ${order.customer.pincode}`
-          );
-
-          const bannerUrl =
-            process.env.WHATSAPP_BANNER_IMAGE_URL ||
-            "https://promectools.in/aquaforceforautocare/images/order-confirmation-banner.png";
-
-          const waRes = await fetch("https://backend.aisensy.com/campaign/t1/api/v2", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: AbortSignal.timeout(8000),
-            body: JSON.stringify({
-              apiKey: aisensyApiKey,
-              campaignName: aisensyCampaign,
-              destination,
-              userName: sanitizeWhatsAppParam(order.customer.fullName, "Customer"),
-              templateParams: [
-                sanitizeWhatsAppParam(order.customer.fullName, "Customer"),
-                sanitizeWhatsAppParam(`${primaryItem.productName} (${primaryItem.color})`, "AquaForce 1400"),
-                sanitizeWhatsAppParam(String(primaryItem.quantity), "1"),
-                sanitizeWhatsAppParam(displayOrderId, "-"),
-                fullAddress,
-                sanitizeWhatsAppParam(estimatedDelivery, "5-7 business days"),
-              ],
-              media: {
-                url: bannerUrl,
-                filename: "Promec Tools WhatsApp Template Image.png",
-              },
-            }),
-          });
-          const waData = await waRes.json();
-          if (waData?.success || waData?.status === "submitted" || waRes.ok) {
-            whatsappSuccess = true;
-          }
-        } catch (waErr: any) {
-          console.error("[Fulfillment] AiSensy WhatsApp exception:", waErr?.message || waErr);
-        }
-      })()
-    );
-  }
-
-  // Channel 4: YourBulkSMS SMS Notification
-  const smsAuthKey = process.env.YOURBULKSMS_AUTH_KEY || "3236524f4d454338373214";
-  const senderId = process.env.YOURBULKSMS_SENDER_ID || DEFAULT_YOURBULKSMS_SENDER_ID;
-  const route = process.env.YOURBULKSMS_ROUTE || DEFAULT_YOURBULKSMS_ROUTE;
-  const templateId = process.env.YOURBULKSMS_TEMPLATE_ID || DEFAULT_YOURBULKSMS_TEMPLATE_ID;
-
-  if (smsAuthKey && order.customer.phone && (!smsSuccess || options?.force)) {
-    tasks.push(
-      (async () => {
-        try {
-          const cleanPhone = order.customer.phone.replace(/\D/g, "").slice(-10);
-          const formattedAmount = finalTotalInINR.toLocaleString("en-IN");
-          const message = `Dear ${order.customer.fullName}, your order #${displayOrderId} for ${primaryItem.productName} (Rs.${formattedAmount}) has been confirmed! Thank you for choosing Promec India.`;
-
-          const smsUrl = new URL("http://control.yourbulksms.com/api/sendhttp.php");
-          smsUrl.searchParams.append("authkey", smsAuthKey);
-          smsUrl.searchParams.append("mobiles", cleanPhone);
-          smsUrl.searchParams.append("message", message);
-          smsUrl.searchParams.append("sender", senderId);
-          smsUrl.searchParams.append("route", route);
-          smsUrl.searchParams.append("country", "91");
-          if (templateId) smsUrl.searchParams.append("DLT_TE_ID", templateId);
-
-          const smsRes = await fetch(smsUrl.toString(), {
-            method: "GET",
-            signal: AbortSignal.timeout(8000),
-          });
-          if (smsRes.ok) smsSuccess = true;
-        } catch (smsErr: any) {
-          console.error("[Fulfillment] SMS exception:", smsErr?.message || smsErr);
-        }
-      })()
-    );
-  }
-
-  // Run logistics+sheet, invoice+tax email, WhatsApp, and SMS concurrently
-  await Promise.allSettled(tasks);
-
-  // Channel 5: Nodemailer Order Confirmation Email (uses displayOrderId + waybill + invoiceUrl)
-  const smtpUser = (process.env.SMTP_USER || "").trim();
-  const smtpPass = (process.env.SMTP_PASS || "").replace(/\s+/g, "");
-
-  if (smtpUser && smtpPass && order.customer.email && (!emailSuccess || options?.force)) {
-    try {
-      const smtpPort = Number(process.env.SMTP_PORT) || 465;
-      const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST || "smtp.gmail.com",
-        port: smtpPort,
-        secure: smtpPort === 465,
-        auth: { user: smtpUser, pass: smtpPass },
-        connectionTimeout: 10000,
-        greetingTimeout: 10000,
-        socketTimeout: 15000,
-      });
-
-      const formattedAmount = finalTotalInINR.toLocaleString("en-IN");
-      const logoPath = path.join(process.cwd(), "public", "images", "promec-badge-logo.png");
-      const hasLogo = fs.existsSync(logoPath);
-      const attachments: any[] = [];
-      if (hasLogo) {
-        attachments.push({
-          filename: "promec-logo.png",
-          path: logoPath,
-          cid: "promecLogo",
-          contentType: "image/png",
-          contentDisposition: "inline",
+    } else if (sheetUrl && googleSheetSuccess && resolvedWaybill && resolvedWaybill !== order.fulfillment.waybill) {
+      try {
+        await fetch(sheetUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "UPDATE_WAYBILL",
+            orderId: displayOrderId,
+            checkoutOrderId: order.id,
+            waybill: resolvedWaybill,
+            delhiveryWaybill: resolvedWaybill,
+            courier: "Delhivery",
+            timestamp: new Date().toISOString(),
+          }),
+          redirect: "follow",
+          signal: AbortSignal.timeout(8000),
         });
+      } catch (sheetErr: any) {
+        console.warn("[Fulfillment] Google Sheet waybill update warning:", sheetErr?.message || sheetErr);
       }
-
-      const invoiceLink =
-        invoiceUrl ||
-        order.payment?.razorpayInvoiceUrl ||
-        `${process.env.NEXT_PUBLIC_BASE_URL || "https://promectools.in/aquaforceforautocare"}/invoices/${encodeURIComponent(
-          displayOrderId
-        )}`;
-
-      await transporter.sendMail({
-        from: `"PROMEC India" <${smtpUser}>`,
-        to: order.customer.email,
-        subject: `Order Confirmed: ${primaryItem.productName} [${displayOrderId}]`,
-        attachments,
-        text: `Dear ${order.customer.fullName},\n\nYour order ${displayOrderId} for ${primaryItem.productName} (₹${formattedAmount}) has been confirmed!\n\nDelivery Address: ${order.customer.shippingAddress}, ${order.customer.city}, ${order.customer.state} - ${order.customer.pincode}\nWaybill/Tracking: ${resolvedWaybill || "Processing"}\n\nThank you for choosing PROMEC India.`,
-        html: `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff;">
-            <div style="text-align: center; padding-bottom: 20px; border-bottom: 2px solid #0066cc;">
-              ${hasLogo ? `<img src="cid:promecLogo" alt="PROMEC" style="height: 42px; width: auto; max-width: 250px; display: inline-block; border: 0;" />` : `<h1 style="color: #0066cc; margin: 0; font-size: 26px; font-weight: 900; letter-spacing: 1px;">PROMEC</h1>`}
-            </div>
-
-            <div style="padding: 24px 0;">
-              <h2 style="color: #0f172a; font-size: 20px; margin-top: 0; font-weight: 700;">Order Confirmed ${displayOrderId}</h2>
-              <p style="color: #475569; font-size: 14px; line-height: 1.5;">
-                Dear <strong>${order.customer.fullName}</strong>,<br/>
-                Thank you for purchasing the <strong>PROMEC Aquaforce® 1400 Cordless High-Pressure Washer</strong>. Your order is confirmed and our dispatch team is preparing your package for express delivery.
-              </p>
-
-              <table style="width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14px;">
-                <thead>
-                  <tr style="background: #f8fafc; border-bottom: 2px solid #cbd5e1; text-align: left;">
-                    <th style="padding: 10px; color: #475569;">Item</th>
-                    <th style="padding: 10px; color: #475569; text-align: center;">Qty</th>
-                    <th style="padding: 10px; color: #475569; text-align: right;">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr style="border-bottom: 1px solid #e2e8f0;">
-                    <td style="padding: 12px 10px;">
-                      <strong>${primaryItem.productName} (${primaryItem.color})</strong><br/>
-                      <span style="color: #64748b; font-size: 12px;">Includes 1-Year Comprehensive Warranty</span>
-                    </td>
-                    <td style="padding: 12px 10px; text-align: center;">${primaryItem.quantity}</td>
-                    <td style="padding: 12px 10px; text-align: right; font-weight: bold;">₹${formattedAmount}</td>
-                  </tr>
-                  <tr style="border-bottom: 2px solid #cbd5e1; background: #f8fafc;">
-                    <td colspan="2" style="padding: 12px 10px; font-weight: bold; text-align: right;">Total Amount:</td>
-                    <td style="padding: 12px 10px; text-align: right; font-weight: bold; color: #0066cc; font-size: 16px;">₹${formattedAmount}</td>
-                  </tr>
-                  ${
-                    isCod
-                      ? `<tr><td colspan="2" style="padding:8px 10px;text-align:right;color:#166534;font-weight:600;">Advance Paid Online:</td><td style="padding:8px 10px;text-align:right;color:#166534;font-weight:700;">₹${advanceAmount.toLocaleString("en-IN")}</td></tr>
-                         <tr><td colspan="2" style="padding:8px 10px;text-align:right;color:#b45309;font-weight:700;">COD Balance Due on Delivery:</td><td style="padding:8px 10px;text-align:right;color:#b45309;font-weight:800;">₹${codBalance.toLocaleString("en-IN")}</td></tr>`
-                      : ""
-                  }
-                </tbody>
-              </table>
-
-              <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin-top: 16px; font-size: 13px; color: #334155;">
-                <strong>Delivery Address:</strong><br/>
-                ${order.customer.shippingAddress}, ${order.customer.city}, ${order.customer.state} - ${order.customer.pincode}<br/>
-                ${resolvedWaybill ? `<strong style="margin-top: 6px; display: inline-block;">Delhivery Waybill:</strong> ${resolvedWaybill}` : ""}
-              </div>
-
-              <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 14px; margin-top: 16px; font-size: 13px; color: #1e40af;">
-                <strong>Warranty Protection:</strong> 1-Year Pan-India Doorstep Replacement Warranty backed by AMEC Mobility Private Limited.
-              </div>
-
-              <div style="text-align: center; margin-top: 20px;">
-                <a href="${invoiceLink}" target="_blank" style="display: inline-block; background-color: #2371ec; color: #ffffff; text-decoration: none; font-weight: bold; font-size: 13px; padding: 11px 24px; border-radius: 8px;">
-                  View &amp; Download Official Tax Invoice
-                </a>
-              </div>
-            </div>
-
-            <div style="text-align: center; border-top: 1px solid #e2e8f0; padding-top: 16px; font-size: 12px; color: #94a3b8;">
-              &copy; 2026 AMEC MOBILITY PRIVATE LIMITED &bull; Nagpur, Maharashtra, India<br/>
-              Helpline: +91 7387588963 | Email: promec.india@gmail.com
-            </div>
-          </div>
-        `,
-      });
-      emailSuccess = true;
-    } catch (emailErr: any) {
-      console.error("[Fulfillment] Confirmation email exception:", emailErr?.message || emailErr);
     }
-  }
 
-  // Persist invoice fields cleanly onto order before marking fulfillment complete
-  const latestOrder = (await orderStore.getOrderById(order.id)) || order;
-  await orderStore.updateOrder(order.id, {
-    invoiceNumber: displayOrderId,
-    payment: {
-      ...latestOrder.payment,
+    // Persist invoice & fulfillment fields cleanly onto order
+    const latestOrder = (await orderStore.getOrderById(order.id)) || order;
+    await orderStore.updateOrder(order.id, {
       invoiceNumber: displayOrderId,
-      ...(invoiceId ? { razorpayInvoiceId: invoiceId } : {}),
-      ...(invoiceUrl ? { razorpayInvoiceUrl: invoiceUrl } : {}),
-    },
-  });
+      payment: {
+        ...latestOrder.payment,
+        invoiceNumber: displayOrderId,
+        ...(invoiceId ? { razorpayInvoiceId: invoiceId } : {}),
+        ...(invoiceUrl ? { razorpayInvoiceUrl: invoiceUrl } : {}),
+      },
+    });
 
-  await orderStore.completeFulfillment(order.id, {
-    waybill: resolvedWaybill,
-    shipmentId: resolvedShipmentId,
-    googleSheetSynced: googleSheetSuccess,
-    emailSent: emailSuccess,
-    invoiceEmailSent: invoiceEmailSuccess,
-    smsSent: smsSuccess,
-    whatsappSent: whatsappSuccess,
-    invoiceGenerated: invoiceSuccess,
-  });
+    const finalWaybill = resolvedWaybill || latestOrder.fulfillment?.waybill || "";
+    const finalStatus = finalWaybill ? "completed" : "failed";
 
-  return {
-    success: true,
-    invoiceNumber: displayOrderId,
-    waybill: resolvedWaybill,
-    shipmentId: resolvedShipmentId,
-    invoiceId,
-    invoiceUrl,
-    invoiceEmailSent: invoiceEmailSuccess,
-    googleSheetSynced: googleSheetSuccess,
-    whatsappSent: whatsappSuccess,
-    emailSent: emailSuccess,
-    smsSent: smsSuccess,
-  };
+    await orderStore.completeFulfillment(order.id, {
+      status: finalStatus,
+      waybill: finalWaybill || undefined,
+      shipmentId: resolvedShipmentId || latestOrder.fulfillment?.shipmentId,
+      googleSheetSynced: googleSheetSuccess || Boolean(latestOrder.fulfillment?.googleSheetSynced),
+      emailSent: emailSuccess || Boolean(latestOrder.fulfillment?.emailSent),
+      invoiceEmailSent: invoiceEmailSuccess || Boolean(latestOrder.fulfillment?.invoiceEmailSent),
+      smsSent: smsSuccess || Boolean(latestOrder.fulfillment?.smsSent),
+      whatsappSent: whatsappSuccess || Boolean(latestOrder.fulfillment?.whatsappSent),
+      invoiceGenerated: invoiceSuccess || Boolean(latestOrder.fulfillment?.invoiceGenerated),
+      error: finalWaybill ? undefined : fulfillmentError || "Delhivery shipment not created",
+    });
+
+    return {
+      success: true,
+      invoiceNumber: displayOrderId,
+      waybill: finalWaybill,
+      shipmentId: resolvedShipmentId,
+      invoiceId,
+      invoiceUrl,
+      invoiceEmailSent: invoiceEmailSuccess,
+      googleSheetSynced: googleSheetSuccess || Boolean(latestOrder.fulfillment?.googleSheetSynced),
+      whatsappSent: whatsappSuccess,
+      emailSent: emailSuccess,
+      smsSent: smsSuccess,
+      error: finalWaybill ? undefined : fulfillmentError || undefined,
+    };
+  } catch (err: any) {
+    await orderStore
+      .failFulfillment(order.id, err?.message || "Unexpected fulfillment error")
+      .catch(() => {});
+    throw err;
+  }
 }

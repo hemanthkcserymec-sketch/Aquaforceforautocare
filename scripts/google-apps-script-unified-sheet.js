@@ -121,13 +121,19 @@ function doPost(e) {
     var resultMessage = "";
 
     // -------------------------------------------------------------
-    // 1. ORDER RECEIVED (Header-Aware Alignment)
+    // 1. ORDER RECEIVED (Header-Aware Alignment + Deduplication)
     // -------------------------------------------------------------
     if (targetType === "PURCHASE" || targetType === "PURCHASES" || targetType === "ORDER") {
       var purchaseSheet = getOrCreateTab(ss, TAB_NAMES.PURCHASES, HEADERS.PURCHASES, "#0066cc");
-      var purchaseRow = buildPurchaseRowByHeaders(purchaseSheet, data, timestamp);
-      purchaseSheet.appendRow(purchaseRow);
-      resultMessage = "Recorded in " + TAB_NAMES.PURCHASES;
+      var existingRowNum = findExistingPurchaseRowNumber(purchaseSheet, data);
+      if (existingRowNum !== -1) {
+        updateExistingPurchaseMetadata(purchaseSheet, existingRowNum, data);
+        resultMessage = "Duplicate prevented; updated existing row in " + TAB_NAMES.PURCHASES;
+      } else {
+        var purchaseRow = buildPurchaseRowByHeaders(purchaseSheet, data, timestamp);
+        purchaseSheet.appendRow(purchaseRow);
+        resultMessage = "Recorded in " + TAB_NAMES.PURCHASES;
+      }
     }
 
     // -------------------------------------------------------------
@@ -344,6 +350,58 @@ function buildPurchaseRowByHeaders(sheet, data, timestamp) {
     }
   }
   return row;
+}
+
+function findExistingPurchaseRowNumber(sheet, data) {
+  if (!sheet || sheet.getLastRow() <= 1) return -1;
+  var lastCol = Math.max(sheet.getLastColumn(), HEADERS.PURCHASES.length);
+  var headerRow = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  var orderIdCol = findHeaderColIndex(headerRow, ["order id", "order_id", "order no", "invoice"]);
+  var checkoutCol = findHeaderColIndex(headerRow, ["checkout"]);
+  var paymentIdCol = findHeaderColIndex(headerRow, ["payment id", "transaction", "txn"]);
+
+  var targetIds = [data.orderId, data.checkoutOrderId]
+    .filter(function(v) { return Boolean(v) && v !== "N/A"; })
+    .map(function(v) { return String(v).trim(); });
+  var targetPaymentId = (data.paymentId && data.paymentId !== "N/A" && data.paymentId !== "PENDING")
+    ? String(data.paymentId).trim()
+    : "";
+
+  if (targetIds.length === 0 && !targetPaymentId) return -1;
+
+  var rows = sheet.getDataRange().getValues();
+  for (var r = rows.length - 1; r >= 1; r--) {
+    var rowOrderId = orderIdCol >= 0 ? String(rows[r][orderIdCol] || "").trim() : "";
+    var rowCheckoutId = checkoutCol >= 0 ? String(rows[r][checkoutCol] || "").trim() : "";
+    var rowPaymentId = paymentIdCol >= 0 ? String(rows[r][paymentIdCol] || "").trim() : "";
+
+    if (
+      (rowOrderId && targetIds.indexOf(rowOrderId) !== -1) ||
+      (rowCheckoutId && targetIds.indexOf(rowCheckoutId) !== -1) ||
+      (targetPaymentId && rowPaymentId && rowPaymentId === targetPaymentId)
+    ) {
+      return r + 1;
+    }
+  }
+  return -1;
+}
+
+function updateExistingPurchaseMetadata(sheet, rowNum, data) {
+  var lastCol = Math.max(sheet.getLastColumn(), HEADERS.PURCHASES.length);
+  var headerRow = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  var waybillCol = findHeaderColIndex(headerRow, ["waybill", "awb", "tracking"]);
+  var statusCol = findHeaderColIndex(headerRow, ["order status", "status"]);
+  var newWaybill = data.waybill || data.delhiveryWaybill || data.shiprocketWaybill || "";
+
+  if (newWaybill && newWaybill !== "PENDING" && waybillCol >= 0) {
+    var curWaybill = String(sheet.getRange(rowNum, waybillCol + 1).getValue() || "").trim();
+    if (!curWaybill || curWaybill === "PENDING") {
+      sheet.getRange(rowNum, waybillCol + 1).setValue(newWaybill);
+    }
+  }
+  if (data.status && statusCol >= 0) {
+    sheet.getRange(rowNum, statusCol + 1).setValue(data.status);
+  }
 }
 
 function findHeaderColIndex(headerRow, keywords) {

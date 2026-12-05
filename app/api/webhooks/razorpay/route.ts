@@ -5,6 +5,8 @@ import { orderStore } from "@/lib/orderStore";
 import { executeOrderFulfillment } from "@/lib/fulfillment";
 import { ensureOrderInvoiceNumber } from "@/lib/orderSequence";
 
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   try {
     const rawBody = await request.text();
@@ -44,17 +46,18 @@ export async function POST(request: Request) {
     });
 
     // Only proceed if the event confirms a successful checkout capture
-    if (payload.event === "payment.captured") {
+    if (payload.event === "payment.captured" || payload.event === "order.paid") {
       const payment = payload.payload?.payment?.entity;
+      const orderEntity = payload.payload?.order?.entity;
 
-      if (payment) {
+      if (payment || orderEntity) {
         // 1. Locate order in internal store
-        const rzpOrderId = payment.order_id;
+        const rzpOrderId = payment?.order_id || orderEntity?.id;
         let order = rzpOrderId ? await orderStore.getOrderByRazorpayOrderId(rzpOrderId) : null;
-        if (!order && payment.notes?.promecOrderId) {
+        if (!order && payment?.notes?.promecOrderId) {
           order = await orderStore.getOrderById(payment.notes.promecOrderId);
         }
-        if (!order && payment.notes?.razorpayOrderId) {
+        if (!order && payment?.notes?.razorpayOrderId) {
           order = await orderStore.getOrderByRazorpayOrderId(payment.notes.razorpayOrderId);
         }
 
@@ -69,18 +72,18 @@ export async function POST(request: Request) {
               } catch (e) {}
             }
 
-            const notes = fetchedRzpOrder?.notes || payment.notes || {};
+            const notes = fetchedRzpOrder?.notes || payment?.notes || orderEntity?.notes || {};
             const locParts = String(notes.customerLocation || "").split("|").map((s: string) => s.trim());
             const fallbackName = notes.customerName || "";
-            const fallbackPhone = notes.customerPhone || (payment.contact ? payment.contact.replace(/\D/g, "").slice(-10) : "");
-            const fallbackEmail = notes.customerEmail || payment.email || "";
+            const fallbackPhone = notes.customerPhone || (payment?.contact ? payment.contact.replace(/\D/g, "").slice(-10) : "");
+            const fallbackEmail = notes.customerEmail || payment?.email || "";
             const fallbackAddress = notes.customerAddress || notes.deliveryAddress || notes.address || "";
             const fallbackCity = notes.customerCity || locParts[0] || notes.city || "";
             const fallbackState = notes.customerState || locParts[1] || notes.state || "";
             const fallbackPincode = notes.customerPincode || locParts[2] || notes.pincode || "";
             const fallbackId = notes.promecOrderId || (rzpOrderId ? `PROMEC-ORD-${rzpOrderId}` : `PROMEC-ORD-${Date.now()}`);
 
-            const amountPaise = Number(payment.amount || fetchedRzpOrder?.amount || 0);
+            const amountPaise = Number(payment?.amount || fetchedRzpOrder?.amount || orderEntity?.amount || 0);
             const amountINR = Math.round(amountPaise / 100);
             const orderTotalINR = Number(notes.orderTotalInINR) || amountINR;
             const recoveredQuantity = Math.max(1, Number(notes.quantity) || 1);
@@ -104,7 +107,7 @@ export async function POST(request: Request) {
               items: [
                 {
                   productId: "aquaforce-1400",
-                  productName: notes.variantName ? `Cordless AquaForce® 1400 (${notes.variantName})` : "Cordless AquaForce® 1400 High-pressure Washer System",
+                  productName: "AquaForce 1400 Cordless High Pressure Washer System",
                   variantId: "with-vacuum",
                   variantName: notes.variantName || "With Vacuum",
                   color: notes.color || "Yellow",
@@ -146,36 +149,39 @@ export async function POST(request: Request) {
         }
 
         if (order) {
-          const eventId = payload.event_id || `captured_${Date.now()}`;
+          const headerEventId = request.headers.get("x-razorpay-event-id")?.trim();
+          const eventId = `capture:${payment?.id || orderEntity?.id || headerEventId || Date.now()}`;
           const isNewEvent = await orderStore.recordWebhookEvent(order.id, eventId);
 
           if (isNewEvent) {
             const invoiceNumber = await ensureOrderInvoiceNumber(order.id);
-            const discountInPaise = Number(payment.discount || 0);
+            const discountInPaise = Number(payment?.discount || 0);
             const discountInINR = Math.round(discountInPaise / 100);
             const grossAmountInINR = Math.round(order.payment.amountRequiredInPaise / 100);
             const netSettlementInINR = grossAmountInINR - discountInINR;
 
-            await orderStore.updateOrder(order.id, {
-              invoiceNumber,
-              orderStatus: "confirmed",
-              payment: {
-                ...order.payment,
+            if (order.orderStatus !== "confirmed" || order.payment.status !== "captured") {
+              await orderStore.updateOrder(order.id, {
                 invoiceNumber,
-                status: "captured",
-                mode: payment.method?.toUpperCase() || order.payment.mode,
-                razorpayPaymentId: payment.id,
-                amountPaidInPaise: order.payment.amountRequiredInPaise,
-                capturedAt: new Date().toISOString(),
-                ...(discountInINR > 0
-                  ? {
-                      subventionDiscountInINR: discountInINR,
-                      netSettlementInINR: netSettlementInINR,
-                      isNoCostEmi: true,
-                    }
-                  : {}),
-              },
-            });
+                orderStatus: "confirmed",
+                payment: {
+                  ...order.payment,
+                  invoiceNumber,
+                  status: "captured",
+                  mode: payment?.method?.toUpperCase() || order.payment.mode,
+                  razorpayPaymentId: payment?.id || order.payment.razorpayPaymentId,
+                  amountPaidInPaise: order.payment.amountRequiredInPaise,
+                  capturedAt: order.payment.capturedAt || new Date().toISOString(),
+                  ...(discountInINR > 0
+                    ? {
+                        subventionDiscountInINR: discountInINR,
+                        netSettlementInINR: netSettlementInINR,
+                        isNoCostEmi: true,
+                      }
+                    : {}),
+                },
+              });
+            }
 
             // Trigger automated shipping, invoice+email, sheet, sms, and whatsapp confirmation under lock
             await executeOrderFulfillment(order.id);

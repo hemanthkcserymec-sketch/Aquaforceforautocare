@@ -121,6 +121,20 @@ export interface IOrderStore {
   getByIdempotencyKey(key: string): Promise<PromecOrder | null>;
   updateOrder(orderId: string, patch: Partial<PromecOrder>): Promise<PromecOrder | null>;
   claimFulfillmentLock(orderId: string, force?: boolean): Promise<boolean>;
+  claimSheetSyncLock(orderId: string): Promise<boolean>;
+  markSheetSyncResult(
+    orderId: string,
+    success: boolean,
+    details?: Partial<PromecOrder["fulfillment"]>
+  ): Promise<void>;
+  claimDelhiveryLock(orderId: string): Promise<boolean>;
+  markDelhiveryResult(
+    orderId: string,
+    success: boolean,
+    details?: Partial<PromecOrder["fulfillment"]>
+  ): Promise<void>;
+  claimChannelLock(orderId: string, channel: string): Promise<boolean>;
+  markChannelResult(orderId: string, channel: string, success: boolean): Promise<void>;
   completeFulfillment(
     orderId: string,
     details: Partial<PromecOrder["fulfillment"]>
@@ -141,6 +155,9 @@ class LocalFileOrderStore implements IOrderStore {
   private memoryCache: Map<string, PromecOrder> = new Map();
   private isLoaded: boolean = false;
   private writeLock: Promise<void> = Promise.resolve();
+  private sheetSyncLocks: Set<string> = new Set();
+  private delhiveryLocks: Set<string> = new Set();
+  private channelLocks: Set<string> = new Set();
 
   constructor() {
     const dataDir = path.join(process.cwd(), "data");
@@ -263,10 +280,14 @@ class LocalFileOrderStore implements IOrderStore {
     const order = await this.getOrderById(orderId);
     if (!order) return false;
 
+    const hasEmail = Boolean(order.customer?.email?.includes("@"));
+    const smtpConfigured = Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+    const whatsappConfigured = Boolean(process.env.AISENSY_API_KEY && order.customer?.phone);
     const missingCritical =
+      !order.fulfillment.waybill ||
       !order.fulfillment.googleSheetSynced ||
-      !order.fulfillment.invoiceEmailSent ||
-      !order.payment?.razorpayInvoiceId;
+      (whatsappConfigured && !order.fulfillment.whatsappSent) ||
+      (hasEmail && smtpConfigured && (!order.fulfillment.invoiceEmailSent || !order.fulfillment.emailSent));
 
     if (!force && order.fulfillment.status === "completed" && !missingCritical) {
       return false;
@@ -277,7 +298,7 @@ class LocalFileOrderStore implements IOrderStore {
         ? new Date(order.fulfillment.fulfillmentStartedAt).getTime()
         : 0;
       const now = Date.now();
-      const isStale = !startedAt || now - startedAt > 60000;
+      const isStale = !startedAt || now - startedAt > 90000;
       if (!isStale) {
         console.log(
           `Fulfillment lock skipped for order ${orderId}. Current status: ${order.fulfillment.status} (active lock)`
@@ -285,7 +306,7 @@ class LocalFileOrderStore implements IOrderStore {
         return false;
       }
       console.warn(
-        `[Fulfillment Lock] Stale lock detected for order ${orderId} (>60s). Re-claiming lock...`
+        `[Fulfillment Lock] Stale lock detected for order ${orderId} (>90s). Re-claiming lock...`
       );
     }
 
@@ -294,6 +315,82 @@ class LocalFileOrderStore implements IOrderStore {
     order.updatedAt = new Date().toISOString();
     await this.persist();
     return true;
+  }
+
+  async claimSheetSyncLock(orderId: string): Promise<boolean> {
+    const order = this.memoryCache.get(orderId);
+    if (!order || order.fulfillment.googleSheetSynced || this.sheetSyncLocks.has(order.id)) {
+      return false;
+    }
+    this.sheetSyncLocks.add(order.id);
+    return true;
+  }
+
+  async markSheetSyncResult(
+    orderId: string,
+    success: boolean,
+    details?: Partial<PromecOrder["fulfillment"]>
+  ): Promise<void> {
+    const order = this.memoryCache.get(orderId);
+    if (!order) {
+      this.sheetSyncLocks.delete(orderId);
+      return;
+    }
+    if (success) {
+      order.fulfillment = {
+        ...order.fulfillment,
+        ...(details || {}),
+        googleSheetSynced: true,
+      };
+      order.updatedAt = new Date().toISOString();
+      await this.persist();
+    } else {
+      this.sheetSyncLocks.delete(order.id);
+    }
+  }
+
+  async claimDelhiveryLock(orderId: string): Promise<boolean> {
+    const order = this.memoryCache.get(orderId);
+    if (!order || order.fulfillment.waybill || this.delhiveryLocks.has(order.id)) {
+      return false;
+    }
+    this.delhiveryLocks.add(order.id);
+    return true;
+  }
+
+  async markDelhiveryResult(
+    orderId: string,
+    success: boolean,
+    details?: Partial<PromecOrder["fulfillment"]>
+  ): Promise<void> {
+    const order = this.memoryCache.get(orderId);
+    if (!order) {
+      this.delhiveryLocks.delete(orderId);
+      return;
+    }
+    if (success) {
+      order.fulfillment = {
+        ...order.fulfillment,
+        ...(details || {}),
+      };
+      order.updatedAt = new Date().toISOString();
+      await this.persist();
+    } else {
+      this.delhiveryLocks.delete(order.id);
+    }
+  }
+
+  async claimChannelLock(orderId: string, channel: string): Promise<boolean> {
+    const key = `${orderId}::${channel}`;
+    if (this.channelLocks.has(key)) return false;
+    this.channelLocks.add(key);
+    return true;
+  }
+
+  async markChannelResult(orderId: string, channel: string, success: boolean): Promise<void> {
+    if (!success) {
+      this.channelLocks.delete(`${orderId}::${channel}`);
+    }
   }
 
   async completeFulfillment(
@@ -306,7 +403,7 @@ class LocalFileOrderStore implements IOrderStore {
     order.fulfillment = {
       ...order.fulfillment,
       ...details,
-      status: "completed",
+      status: details.status || "completed",
       fulfillmentCompletedAt: new Date().toISOString(),
     };
     order.orderStatus = "confirmed";

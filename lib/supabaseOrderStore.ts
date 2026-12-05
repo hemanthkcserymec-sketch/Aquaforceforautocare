@@ -214,14 +214,115 @@ export class SupabaseOrderStore implements IOrderStore {
     }
   }
 
+  private buildLockRow(id: string, extraRaw: Record<string, any> = {}) {
+    const now = new Date().toISOString();
+    return {
+      id,
+      created_at: now,
+      updated_at: now,
+      order_status: "sequence_lock",
+      customer_phone: "0000000000",
+      customer_name: "SYSTEM FULFILLMENT LOCK",
+      customer_email: "",
+      customer_city: "",
+      customer_state: "",
+      customer_pincode: "",
+      customer: {},
+      items: [],
+      pricing: {},
+      payment: {},
+      fulfillment: {},
+      cancellation: null,
+      refund: null,
+      idempotency_key: null,
+      processed_webhook_events: [],
+      raw_order: {
+        id,
+        createdAt: now,
+        updatedAt: now,
+        orderStatus: "sequence_lock",
+        ...extraRaw,
+      },
+    };
+  }
+
+  private async acquireAtomicLease(
+    lockId: string,
+    staleMs: number,
+    options: { force?: boolean; preserveIfSynced?: boolean; extraRaw?: Record<string, any> } = {}
+  ): Promise<boolean> {
+    const supabase = getSupabase();
+    if (!supabase) return true;
+
+    const { error: insertErr } = await supabase
+      .from("promec_orders")
+      .insert(this.buildLockRow(lockId, options.extraRaw));
+
+    if (!insertErr) {
+      return true;
+    }
+
+    if (insertErr.code !== "23505") {
+      console.warn(`[SupabaseOrderStore] Lock insert warning (${lockId}):`, insertErr.message);
+      return false;
+    }
+
+    const { data: existingLock } = await supabase
+      .from("promec_orders")
+      .select("id, updated_at, raw_order")
+      .eq("id", lockId)
+      .maybeSingle();
+
+    if (!existingLock) {
+      return false;
+    }
+
+    if (options.preserveIfSynced && existingLock.raw_order?.synced === true) {
+      return false;
+    }
+
+    const ageMs = Date.now() - new Date(existingLock.updated_at).getTime();
+    const isStale = !Number.isFinite(ageMs) || ageMs >= staleMs;
+    if (!options.force && !isStale) {
+      return false;
+    }
+
+    const { data: deletedRows } = await supabase
+      .from("promec_orders")
+      .delete()
+      .eq("id", lockId)
+      .eq("updated_at", existingLock.updated_at)
+      .select("id");
+
+    if (!deletedRows || deletedRows.length === 0) {
+      return false;
+    }
+
+    const { error: retryErr } = await supabase
+      .from("promec_orders")
+      .insert(this.buildLockRow(lockId, options.extraRaw));
+
+    return !retryErr;
+  }
+
+  private async releaseAtomicLease(lockId: string): Promise<void> {
+    const supabase = getSupabase();
+    if (!supabase) return;
+    await supabase.from("promec_orders").delete().eq("id", lockId);
+  }
+
   async claimFulfillmentLock(orderId: string, force?: boolean): Promise<boolean> {
     const order = await this.getOrderById(orderId);
     if (!order) return false;
 
+    const hasEmail = Boolean(order.customer?.email?.includes("@"));
+    const smtpConfigured = Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+    const whatsappConfigured = Boolean(process.env.AISENSY_API_KEY && order.customer?.phone);
     const missingCritical =
+      !order.fulfillment.waybill ||
       !order.fulfillment.googleSheetSynced ||
-      !order.fulfillment.invoiceEmailSent ||
-      !order.payment?.razorpayInvoiceId;
+      (whatsappConfigured && !order.fulfillment.whatsappSent) ||
+      (hasEmail && smtpConfigured && (!order.fulfillment.invoiceEmailSent || !order.fulfillment.emailSent));
 
     if (!force && order.fulfillment.status === "completed" && !missingCritical) {
       return false;
@@ -231,14 +332,23 @@ export class SupabaseOrderStore implements IOrderStore {
       const startedAt = order.fulfillment.fulfillmentStartedAt
         ? new Date(order.fulfillment.fulfillmentStartedAt).getTime()
         : 0;
-      const now = Date.now();
-      const isStale = !startedAt || now - startedAt > 60000;
+      const isStale = !startedAt || Date.now() - startedAt > 90000;
       if (!isStale) {
         return false;
       }
-      console.warn(
-        `[SupabaseOrderStore] Stale lock detected for order ${orderId} (>60s). Re-claiming lock...`
-      );
+    }
+
+    const supabase = getSupabase();
+    if (!supabase) {
+      return this.fallbackStore.claimFulfillmentLock(order.id, force);
+    }
+
+    const acquired = await this.acquireAtomicLease(`SEQ-LOCK::FULFILL::${order.id}`, 90000, {
+      force,
+      extraRaw: { targetOrderId: order.id, status: "processing" },
+    });
+    if (!acquired) {
+      return false;
     }
 
     await this.updateOrder(order.id, {
@@ -251,35 +361,184 @@ export class SupabaseOrderStore implements IOrderStore {
     return true;
   }
 
+  async claimSheetSyncLock(orderId: string): Promise<boolean> {
+    const order = await this.getOrderById(orderId);
+    if (!order || order.fulfillment?.googleSheetSynced) {
+      return false;
+    }
+
+    const supabase = getSupabase();
+    if (!supabase) {
+      return this.fallbackStore.claimSheetSyncLock(order.id);
+    }
+
+    return this.acquireAtomicLease(`SEQ-LOCK::SHEET::${order.id}`, 60000, {
+      preserveIfSynced: true,
+      extraRaw: { targetOrderId: order.id, synced: false },
+    });
+  }
+
+  async markSheetSyncResult(
+    orderId: string,
+    success: boolean,
+    details?: Partial<PromecOrder["fulfillment"]>
+  ): Promise<void> {
+    const order = await this.getOrderById(orderId);
+    const resolvedId = order?.id || orderId;
+    const lockId = `SEQ-LOCK::SHEET::${resolvedId}`;
+    const supabase = getSupabase();
+
+    if (!supabase) {
+      await this.fallbackStore.markSheetSyncResult(resolvedId, success, details);
+      return;
+    }
+
+    if (success) {
+      await supabase
+        .from("promec_orders")
+        .upsert(
+          this.buildLockRow(lockId, { targetOrderId: resolvedId, synced: true }),
+          { onConflict: "id" }
+        );
+      if (order) {
+        await this.updateOrder(resolvedId, {
+          fulfillment: {
+            ...order.fulfillment,
+            ...(details || {}),
+            googleSheetSynced: true,
+          },
+        });
+      }
+    } else {
+      await this.releaseAtomicLease(lockId);
+    }
+  }
+
+  async claimDelhiveryLock(orderId: string): Promise<boolean> {
+    const order = await this.getOrderById(orderId);
+    if (!order || order.fulfillment?.waybill) {
+      return false;
+    }
+
+    const supabase = getSupabase();
+    if (!supabase) {
+      return this.fallbackStore.claimDelhiveryLock(order.id);
+    }
+
+    return this.acquireAtomicLease(`SEQ-LOCK::DELHIVERY::${order.id}`, 60000, {
+      preserveIfSynced: true,
+      extraRaw: { targetOrderId: order.id, synced: false },
+    });
+  }
+
+  async markDelhiveryResult(
+    orderId: string,
+    success: boolean,
+    details?: Partial<PromecOrder["fulfillment"]>
+  ): Promise<void> {
+    const order = await this.getOrderById(orderId);
+    const resolvedId = order?.id || orderId;
+    const lockId = `SEQ-LOCK::DELHIVERY::${resolvedId}`;
+    const supabase = getSupabase();
+
+    if (!supabase) {
+      await this.fallbackStore.markDelhiveryResult(resolvedId, success, details);
+      return;
+    }
+
+    if (success && details?.waybill) {
+      await supabase
+        .from("promec_orders")
+        .upsert(
+          this.buildLockRow(lockId, {
+            targetOrderId: resolvedId,
+            synced: true,
+            waybill: details.waybill,
+          }),
+          { onConflict: "id" }
+        );
+      if (order) {
+        await this.updateOrder(resolvedId, {
+          fulfillment: {
+            ...order.fulfillment,
+            ...details,
+          },
+        });
+      }
+    } else {
+      await this.releaseAtomicLease(lockId);
+    }
+  }
+
+  async claimChannelLock(orderId: string, channel: string): Promise<boolean> {
+    const supabase = getSupabase();
+    if (!supabase) {
+      return this.fallbackStore.claimChannelLock(orderId, channel);
+    }
+    const cleanChannel = channel.replace(/[^a-zA-Z0-9_-]/g, "_").toUpperCase();
+    return this.acquireAtomicLease(`SEQ-LOCK::CH::${cleanChannel}::${orderId}`, 60000, {
+      preserveIfSynced: true,
+      extraRaw: { targetOrderId: orderId, channel: cleanChannel, synced: false },
+    });
+  }
+
+  async markChannelResult(orderId: string, channel: string, success: boolean): Promise<void> {
+    const cleanChannel = channel.replace(/[^a-zA-Z0-9_-]/g, "_").toUpperCase();
+    const lockId = `SEQ-LOCK::CH::${cleanChannel}::${orderId}`;
+    const supabase = getSupabase();
+    if (!supabase) {
+      await this.fallbackStore.markChannelResult(orderId, channel, success);
+      return;
+    }
+    if (success) {
+      await supabase
+        .from("promec_orders")
+        .upsert(
+          this.buildLockRow(lockId, { targetOrderId: orderId, channel: cleanChannel, synced: true }),
+          { onConflict: "id" }
+        );
+    } else {
+      await this.releaseAtomicLease(lockId);
+    }
+  }
+
   async completeFulfillment(
     orderId: string,
     details: Partial<PromecOrder["fulfillment"]>
   ): Promise<void> {
     const order = await this.getOrderById(orderId);
-    if (!order) return;
-
-    await this.updateOrder(orderId, {
-      orderStatus: "confirmed",
-      fulfillment: {
-        ...order.fulfillment,
-        ...details,
-        status: details.status || "completed",
-        fulfillmentCompletedAt: new Date().toISOString(),
-      },
-    });
+    const resolvedId = order?.id || orderId;
+    try {
+      if (!order) return;
+      await this.updateOrder(resolvedId, {
+        orderStatus: "confirmed",
+        fulfillment: {
+          ...order.fulfillment,
+          ...details,
+          status: details.status || "completed",
+          fulfillmentCompletedAt: new Date().toISOString(),
+        },
+      });
+    } finally {
+      await this.releaseAtomicLease(`SEQ-LOCK::FULFILL::${resolvedId}`);
+    }
   }
 
   async failFulfillment(orderId: string, error: string): Promise<void> {
     const order = await this.getOrderById(orderId);
-    if (!order) return;
-
-    await this.updateOrder(orderId, {
-      fulfillment: {
-        ...order.fulfillment,
-        status: "failed",
-        error,
-      },
-    });
+    const resolvedId = order?.id || orderId;
+    try {
+      if (!order) return;
+      await this.updateOrder(resolvedId, {
+        fulfillment: {
+          ...order.fulfillment,
+          status: "failed",
+          error,
+        },
+      });
+    } finally {
+      await this.releaseAtomicLease(`SEQ-LOCK::FULFILL::${resolvedId}`);
+    }
   }
 
   async recordWebhookEvent(orderId: string, eventId: string): Promise<boolean> {
@@ -290,8 +549,21 @@ export class SupabaseOrderStore implements IOrderStore {
       return false;
     }
 
+    const supabase = getSupabase();
+    if (supabase) {
+      const safeEvt = eventId.replace(/[^a-zA-Z0-9:_-]/g, "_").slice(0, 120);
+      const evtLockId = `SEQ-LOCK::WH::${order.id}::${safeEvt}`;
+      const { error: insertErr } = await supabase
+        .from("promec_orders")
+        .insert(this.buildLockRow(evtLockId, { targetOrderId: order.id, eventId, synced: true }));
+
+      if (insertErr?.code === "23505") {
+        return false;
+      }
+    }
+
     const updatedEvents = [...(order.processedWebhookEvents || []), eventId];
-    await this.updateOrder(orderId, {
+    await this.updateOrder(order.id, {
       processedWebhookEvents: updatedEvents,
     });
     return true;

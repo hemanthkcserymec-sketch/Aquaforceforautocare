@@ -55,13 +55,13 @@ export async function generateAndSendRazorpayInvoice({
         order.customer?.city?.trim() &&
         order.customer?.pincode?.trim()
       ) {
-        const primaryItem = (order.items && order.items[0]) || {
-          productName: "Cordless AquaForce® 1400 High-pressure Washer System (R)",
-          quantity: 1,
+        const primaryItem = invoiceDetails.items[0] || {
+          name: "AquaForce 1400 Cordless High Pressure Washer System",
+          description: "Autocare Retail Kit",
+          qty: 1,
+          hsnSac: "8424",
+          total: orderTotalInINR,
         };
-        const qty = Math.max(1, Number(primaryItem.quantity) || 1);
-        const totalPaise = Math.round(orderTotalInINR * 100);
-        const exactPerUnit = totalPaise % qty === 0;
 
         let line1 = fullStreetAddress;
         let line2 = "";
@@ -76,20 +76,82 @@ export async function generateAndSendRazorpayInvoice({
           }
         }
 
-        const taxDescription = isMH
-          ? "Includes 1-Year Comprehensive Warranty & Free Express Delivery (HSN: 8424 | CGST @ 9% + SGST @ 9%)"
-          : `Includes 1-Year Comprehensive Warranty & Free Express Delivery (HSN: 8424 | IGST @ 18% to ${state})`;
-
         const rawGstin = order.customer?.gstNumber?.trim().toUpperCase() || "";
         const gstin = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(rawGstin)
           ? rawGstin
           : undefined;
 
+        // Explicit Taxable Value + OUTPUT CGST/SGST or IGST line items in exact paise
+        // (Razorpay Invoices API creates non-GST entities that ignore tax_rate/tax_inclusive on hosted PDFs)
+        const grandTotalPaise = Math.max(100, Math.round(invoiceDetails.pricing.totalAmount * 100));
+        let allocatedTotalPaise = 0;
+        let sumTaxablePaise = 0;
+        const lineItemsGst: Record<string, any>[] = [];
+
+        invoiceDetails.items.forEach((item, idx) => {
+          const isLast = idx === invoiceDetails.items.length - 1;
+          const lineTotalPaise = isLast
+            ? Math.max(100, grandTotalPaise - allocatedTotalPaise)
+            : Math.max(100, Math.round(item.total * 100));
+          allocatedTotalPaise += lineTotalPaise;
+
+          const taxablePaise = Math.max(1, Math.min(lineTotalPaise, Math.round(lineTotalPaise / 1.18)));
+          sumTaxablePaise += taxablePaise;
+
+          const exactPerUnit = taxablePaise % item.qty === 0;
+          lineItemsGst.push({
+            name: exactPerUnit ? item.name.slice(0, 80) : `${item.name.slice(0, 68)} (Qty ${item.qty})`,
+            description: `${item.description.slice(0, 200)} | Taxable Value (Excl. 18% GST)`,
+            amount: exactPerUnit ? Math.round(taxablePaise / item.qty) : taxablePaise,
+            currency: "INR",
+            quantity: exactPerUnit ? item.qty : 1,
+            ...(item.hsnSac === "996812"
+              ? { sac_code: "996812" }
+              : { hsn_code: item.hsnSac || "8424" }),
+          });
+        });
+
+        const totalGstPaise = Math.max(0, grandTotalPaise - sumTaxablePaise);
+        if (totalGstPaise > 0) {
+          if (invoiceDetails.pricing.isIntraState) {
+            const cgstPaise = Math.round(totalGstPaise / 2);
+            const sgstPaise = totalGstPaise - cgstPaise;
+            if (cgstPaise > 0) {
+              lineItemsGst.push({
+                name: "OUTPUT CGST @ 9%",
+                description: `Central GST @ 9% on Taxable Value (${invoiceDetails.customer.placeOfSupply})`,
+                amount: cgstPaise,
+                currency: "INR",
+                quantity: 1,
+              });
+            }
+            if (sgstPaise > 0) {
+              lineItemsGst.push({
+                name: "OUTPUT SGST @ 9%",
+                description: `State GST @ 9% on Taxable Value (${invoiceDetails.customer.placeOfSupply})`,
+                amount: sgstPaise,
+                currency: "INR",
+                quantity: 1,
+              });
+            }
+          } else {
+            lineItemsGst.push({
+              name: "OUTPUT IGST @ 18%",
+              description: `Integrated GST @ 18% on Taxable Value (${invoiceDetails.customer.placeOfSupply})`,
+              amount: totalGstPaise,
+              currency: "INR",
+              quantity: 1,
+            });
+          }
+        }
+
         const invoicePayload: Record<string, any> = {
           type: "invoice",
           invoice_number: invoiceNumber,
           receipt: invoiceNumber,
-          description: `Invoice to ${custName} for ${primaryItem.productName}`,
+          description: `Tax Invoice ${invoiceNumber} — ${primaryItem.name} (${
+            isMH ? "CGST 9% + SGST 9%" : "IGST 18%"
+          })`,
           currency: "INR",
           partial_payment: order.payment?.method === "COD_ADVANCE",
           customer: {
@@ -114,26 +176,14 @@ export async function generateAndSendRazorpayInvoice({
               country: "in",
             },
           },
-          line_items: [
-            {
-              name: exactPerUnit
-                ? primaryItem.productName || "Cordless AquaForce® 1400 High-pressure Washer System (R)"
-                : `${primaryItem.productName || "Cordless AquaForce® 1400"} (Qty ${qty})`,
-              description: taxDescription,
-              amount: exactPerUnit ? Math.round(totalPaise / qty) : totalPaise,
-              currency: "INR",
-              quantity: exactPerUnit ? qty : 1,
-              hsn_code: "8424",
-              tax_rate: 1800,
-              tax_inclusive: true,
-            },
-          ],
+          line_items: lineItemsGst,
           email_notify: 0,
           sms_notify: 0,
           notes: {
             orderId: order.id,
             invoiceNumber,
             paymentId: paymentId || order.payment?.razorpayPaymentId || "",
+            gstSplit: isMH ? "CGST 9% + SGST 9%" : "IGST 18%",
           },
         };
 
@@ -145,7 +195,18 @@ export async function generateAndSendRazorpayInvoice({
           console.warn(
             `[Razorpay Invoice] Invoice create warning (${msg}), retrying with safe fallback...`
           );
-          const fallbackPayload: Record<string, any> = { ...invoicePayload };
+          const strippedCodeItems: Record<string, any>[] = lineItemsGst.map(
+            ({ hsn_code: _h, sac_code: _s, ...rest }) => rest
+          );
+          const fallbackPayload: Record<string, any> = {
+            ...invoicePayload,
+            line_items:
+              msg.toLowerCase().includes("tax") ||
+              msg.toLowerCase().includes("hsn") ||
+              msg.toLowerCase().includes("sac")
+                ? strippedCodeItems
+                : lineItemsGst,
+          };
           if (msg.toLowerCase().includes("invoice_number") || msg.toLowerCase().includes("already")) {
             delete fallbackPayload.invoice_number;
           } else {

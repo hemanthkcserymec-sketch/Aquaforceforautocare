@@ -5,6 +5,8 @@ import { orderStore } from "@/lib/orderStore";
 import { executeOrderFulfillment } from "@/lib/fulfillment";
 import { ensureOrderInvoiceNumber } from "@/lib/orderSequence";
 
+export const maxDuration = 60;
+
 export async function POST(req: Request) {
   try {
     let body: any = {};
@@ -152,7 +154,7 @@ export async function POST(req: Request) {
           items: [
             {
               productId: "aquaforce-1400",
-              productName: notes.variantName ? `Cordless AquaForce® 1400 (${notes.variantName})` : "Cordless AquaForce® 1400 High-pressure Washer System",
+              productName: "AquaForce 1400 Cordless High Pressure Washer System",
               variantId: "with-vacuum",
               variantName: notes.variantName || "With Vacuum",
               color: notes.color || "Yellow",
@@ -207,7 +209,13 @@ export async function POST(req: Request) {
       const invoiceNumber = await ensureOrderInvoiceNumber(order.id);
       let waybill = order.fulfillment?.waybill || "";
       let shipmentId = order.fulfillment?.shipmentId || "";
-      if (!order.fulfillment?.googleSheetSynced || !order.fulfillment?.invoiceEmailSent) {
+      const hasEmail = Boolean(order.customer?.email?.includes("@"));
+      const needsRecovery =
+        !order.fulfillment?.waybill ||
+        !order.fulfillment?.googleSheetSynced ||
+        !order.fulfillment?.whatsappSent ||
+        (hasEmail && (!order.fulfillment?.invoiceEmailSent || !order.fulfillment?.emailSent));
+      if (order.fulfillment?.status !== "processing" && needsRecovery) {
         const res = await executeOrderFulfillment(order.id);
         waybill = res.waybill || waybill;
         shipmentId = res.shipmentId || shipmentId;
@@ -306,19 +314,22 @@ export async function POST(req: Request) {
 
           if (paymentDetails.status === "captured") {
             const invoiceNumber = await ensureOrderInvoiceNumber(order.id);
-            await orderStore.updateOrder(order.id, {
-              invoiceNumber,
-              orderStatus: "confirmed",
-              payment: {
-                ...order.payment,
+            const freshOrder = (await orderStore.getOrderById(order.id)) || order;
+            if (freshOrder.orderStatus !== "confirmed" || freshOrder.payment.status !== "captured") {
+              await orderStore.updateOrder(order.id, {
                 invoiceNumber,
-                status: "captured",
-                mode: paymentDetails.method?.toUpperCase() || "UPI",
-                razorpayPaymentId: paymentDetails.id,
-                amountPaidInPaise: order.payment.amountRequiredInPaise,
-                capturedAt: new Date().toISOString(),
-              },
-            });
+                orderStatus: "confirmed",
+                payment: {
+                  ...freshOrder.payment,
+                  invoiceNumber,
+                  status: "captured",
+                  mode: paymentDetails.method?.toUpperCase() || "UPI",
+                  razorpayPaymentId: paymentDetails.id,
+                  amountPaidInPaise: freshOrder.payment.amountRequiredInPaise,
+                  capturedAt: freshOrder.payment.capturedAt || new Date().toISOString(),
+                },
+              });
+            }
 
             const fulfillmentResult = await executeOrderFulfillment(order.id);
             return NextResponse.json({
@@ -326,8 +337,8 @@ export async function POST(req: Request) {
               orderId: order.id,
               invoiceNumber: fulfillmentResult.invoiceNumber || invoiceNumber,
               paymentId: paymentDetails.id,
-              waybill: fulfillmentResult.waybill || order.fulfillment.waybill || "",
-              shipmentId: fulfillmentResult.shipmentId || order.fulfillment.shipmentId || "",
+              waybill: fulfillmentResult.waybill || freshOrder.fulfillment.waybill || "",
+              shipmentId: fulfillmentResult.shipmentId || freshOrder.fulfillment.shipmentId || "",
             });
           }
         }
@@ -464,27 +475,30 @@ export async function POST(req: Request) {
     const grossAmountInINR = Math.round(order.payment.amountRequiredInPaise / 100);
     const netSettlementInINR = grossAmountInINR - discountInINR;
 
-    await orderStore.updateOrder(order.id, {
-      invoiceNumber,
-      orderStatus: "confirmed",
-      payment: {
-        ...order.payment,
+    const freshOrder = (await orderStore.getOrderById(order.id)) || order;
+    if (freshOrder.orderStatus !== "confirmed" || freshOrder.payment.status !== "captured") {
+      await orderStore.updateOrder(order.id, {
         invoiceNumber,
-        status: "captured",
-        mode: paymentDetails.method?.toUpperCase() || order.payment.mode,
-        razorpayPaymentId,
-        razorpaySignature,
-        amountPaidInPaise: order.payment.amountRequiredInPaise,
-        capturedAt: new Date().toISOString(),
-        ...(discountInINR > 0
-          ? {
-              subventionDiscountInINR: discountInINR,
-              netSettlementInINR: netSettlementInINR,
-              isNoCostEmi: true,
-            }
-          : {}),
-      },
-    });
+        orderStatus: "confirmed",
+        payment: {
+          ...freshOrder.payment,
+          invoiceNumber,
+          status: "captured",
+          mode: paymentDetails.method?.toUpperCase() || freshOrder.payment.mode,
+          razorpayPaymentId,
+          razorpaySignature,
+          amountPaidInPaise: freshOrder.payment.amountRequiredInPaise,
+          capturedAt: freshOrder.payment.capturedAt || new Date().toISOString(),
+          ...(discountInINR > 0
+            ? {
+                subventionDiscountInINR: discountInINR,
+                netSettlementInINR: netSettlementInINR,
+                isNoCostEmi: true,
+              }
+            : {}),
+        },
+      });
+    }
 
     // 5. Run Idempotent Fulfillment Pipeline (Sheet, Delhivery, Tax Invoice + Email, WhatsApp, SMS)
     const fulfillmentResult = await executeOrderFulfillment(order.id);
