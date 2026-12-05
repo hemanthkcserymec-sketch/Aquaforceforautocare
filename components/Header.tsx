@@ -17,7 +17,7 @@ import { useOrderModal } from "@/context/OrderModalContext";
 import { useBulkEnquiry } from "@/context/BulkEnquiryContext";
 
 const NAV_LINKS = [
-  { label: "Home", href: "#home" },
+  { label: "Home", href: "https://www.promectools.in/" },
   { label: "Features", href: "#features" },
   { label: "How It Works", href: "#how-it-works" },
 ];
@@ -26,13 +26,13 @@ const CATEGORY_ITEMS = [
   {
     name: "Autocare",
     desc: "Vehicle pressure washing",
-    href: "/aquaforceforautocare",
+    href: "/",
     icon: Car,
   },
   {
     name: "Service Partners",
     desc: "Delivery & rider partners",
-    href: "https://promectools.in/aquaforceforgigworkers",
+    href: "https://www.promectools.in/aquaforceforgigworkers",
     icon: Bike,
   },
   {

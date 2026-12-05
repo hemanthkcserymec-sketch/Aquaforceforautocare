@@ -36,9 +36,9 @@ export default function Footer() {
 
           {/* Center Navigation Links */}
           <nav className="flex flex-wrap items-center justify-center gap-6 sm:gap-10 md:gap-12 text-xs xs:text-sm font-medium text-white/80">
-            <Link href="/#home" className="hover:text-white transition-colors py-1 px-1">
+            <a href="https://www.promectools.in/" className="hover:text-white transition-colors py-1 px-1">
               Home
-            </Link>
+            </a>
             <Link href="/#features" className="hover:text-white transition-colors py-1 px-1">
               Features
             </Link>
