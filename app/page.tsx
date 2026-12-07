@@ -31,19 +31,21 @@ export default function Home() {
   return (
     <main>
       <Header />
-      <Hero />
-      <SaleTicker />
-      <StatsBar />
-      <EngineeredPerformance />
-      <ProfessionalCleaning />
-      <WashWithoutLimits />
-      <FourSteps />
-      <UseCase />
-      <ComparisonTable />
-      <CompactModules />
-      <Testimonials />
-      <CTABanner />
-      <Footer />
+      <div className="relative z-[2] bg-white lg:shadow-[0_30px_60px_rgba(0,0,0,0.4)]">
+        <Hero />
+        <SaleTicker />
+        <StatsBar />
+        <EngineeredPerformance />
+        <ProfessionalCleaning />
+        <WashWithoutLimits />
+        <FourSteps />
+        <UseCase />
+        <ComparisonTable />
+        <CompactModules />
+        <Testimonials />
+        <CTABanner />
+      </div>
+      <Footer stickyReveal />
       <MobileStickyBuyBar />
     </main>
   );
