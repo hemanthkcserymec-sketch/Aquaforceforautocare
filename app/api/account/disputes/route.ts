@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { disputeStore, PromecDispute, DisputeReason, DisputeType, PreferredResolution } from "@/lib/disputeStore";
 import { orderStore } from "@/lib/orderStore";
+import {
+  createFederatedGigDispute,
+  fetchFederatedGigDisputes,
+  fetchFederatedGigOrderById,
+  mergeAndSortDisputes,
+} from "@/lib/masterFederation";
 
 const REASON_LABELS: Record<DisputeReason, string> = {
   DAMAGED_IN_TRANSIT: "Damaged / Broken in Transit",
@@ -20,7 +26,11 @@ export async function GET(req: Request) {
     const orderId = searchParams.get("orderId");
 
     if (orderId) {
-      const disputes = await disputeStore.getDisputesByOrderId(orderId);
+      const [localDisputes, gigDisputes] = await Promise.all([
+        disputeStore.getDisputesByOrderId(orderId),
+        fetchFederatedGigDisputes({ orderId }),
+      ]);
+      const disputes = mergeAndSortDisputes(localDisputes, gigDisputes);
       return NextResponse.json({ success: true, disputes });
     }
 
@@ -32,7 +42,11 @@ export async function GET(req: Request) {
     }
 
     const cleanPhone = phone.replace(/\D/g, "").slice(-10);
-    const disputes = await disputeStore.getDisputesByPhone(cleanPhone);
+    const [localDisputes, gigDisputes] = await Promise.all([
+      disputeStore.getDisputesByPhone(cleanPhone),
+      fetchFederatedGigDisputes({ phone: cleanPhone }),
+    ]);
+    const disputes = mergeAndSortDisputes(localDisputes, gigDisputes);
 
     return NextResponse.json({
       success: true,
@@ -86,7 +100,17 @@ export async function POST(req: Request) {
     }
 
     const cleanPhone = phone.replace(/\D/g, "").slice(-10);
-    const order = await orderStore.getOrderById(orderId);
+    let order = await orderStore.getOrderById(orderId);
+    if (!order) {
+      const federated = await fetchFederatedGigOrderById(orderId);
+      if (federated?.order) {
+        const forwarded = await createFederatedGigDispute(body);
+        if (forwarded?.success) {
+          return NextResponse.json(forwarded, { status: forwarded.status || 200 });
+        }
+        order = federated.order;
+      }
+    }
 
     const customerName = fullName?.trim() || order?.customer?.fullName || "Valued Customer";
     const shippingAddress = order?.customer?.shippingAddress || "Customer Address on File";

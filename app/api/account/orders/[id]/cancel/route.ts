@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { orderStore } from "@/lib/orderStore";
 import { disputeStore, PromecDispute } from "@/lib/disputeStore";
+import { cancelFederatedGigOrder } from "@/lib/masterFederation";
 
 export async function POST(
   req: Request,
@@ -18,6 +19,16 @@ export async function POST(
 
     const order = await orderStore.getOrderById(orderId);
     if (!order) {
+      const federatedCancel = await cancelFederatedGigOrder(orderId, {
+        phone,
+        reason,
+        notes,
+      });
+      if (federatedCancel) {
+        return NextResponse.json(federatedCancel, {
+          status: federatedCancel.status || (federatedCancel.success ? 200 : 400),
+        });
+      }
       return NextResponse.json({ success: false, error: "Order not found" }, { status: 404 });
     }
 

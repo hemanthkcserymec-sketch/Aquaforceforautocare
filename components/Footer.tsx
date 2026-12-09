@@ -5,6 +5,10 @@ import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
 import ReturnPolicyModal from "./ReturnPolicyModal";
+import {
+  handleUnifiedPromecLinkClick,
+  resolveMasterAccountUrl,
+} from "@/lib/masterAccountUrl";
 
 const FOOTER_POLICY_ITEMS = [
   { label: "Refund Policy", href: "/refund-policy" },
@@ -293,6 +297,9 @@ export default function Footer({ stickyReveal = false }: FooterProps) {
             >
               <a
                 href="https://www.promectools.in/"
+                onClick={(e) =>
+                  handleUnifiedPromecLinkClick(e, "https://www.promectools.in/")
+                }
                 className="hover:text-white transition-colors whitespace-nowrap"
               >
                 Home
@@ -303,12 +310,16 @@ export default function Footer({ stickyReveal = false }: FooterProps) {
               >
                 Features
               </Link>
-              <Link
+              <a
                 href="/account"
+                onClick={(e) => {
+                  e.preventDefault();
+                  window.location.href = resolveMasterAccountUrl();
+                }}
                 className="hover:text-white transition-colors whitespace-nowrap"
               >
                 My Account
-              </Link>
+              </a>
 
               <div
                 ref={contactRef}

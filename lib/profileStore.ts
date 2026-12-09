@@ -1,6 +1,21 @@
 import fs from "fs";
 import path from "path";
 
+export type SavedAddressLabel = "Home" | "Work" | "Other";
+
+export interface SavedAddress {
+  id: string;
+  label: SavedAddressLabel;
+  fullName: string;
+  phone: string;
+  addressLine1: string;
+  addressLine2?: string;
+  city: string;
+  state: string;
+  pincode: string;
+  isDefault: boolean;
+}
+
 export interface CustomerProfile {
   phone: string; // 10-digit clean phone
   fullName: string;
@@ -13,6 +28,7 @@ export interface CustomerProfile {
   gstNumber?: string;
   customerType?: "retail" | "commercial";
   companyName?: string;
+  savedAddresses?: SavedAddress[];
   updatedAt: string;
 }
 
@@ -91,6 +107,11 @@ class LocalFileProfileStore {
     }
 
     const existing = await this.getProfileByPhone(cleanPhone);
+    const nextSavedAddresses =
+      profileData.savedAddresses !== undefined
+        ? profileData.savedAddresses
+        : existing?.savedAddresses;
+
     const updated: CustomerProfile = {
       phone: cleanPhone,
       fullName: (profileData.fullName !== undefined ? profileData.fullName : existing?.fullName) || "",
@@ -103,6 +124,7 @@ class LocalFileProfileStore {
       gstNumber: profileData.gstNumber !== undefined ? profileData.gstNumber : existing?.gstNumber || "",
       customerType: "retail",
       companyName: profileData.companyName !== undefined ? profileData.companyName : existing?.companyName || "",
+      ...(nextSavedAddresses !== undefined ? { savedAddresses: nextSavedAddresses } : {}),
       updatedAt: new Date().toISOString(),
     };
 

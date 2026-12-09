@@ -15,6 +15,10 @@ import {
 } from "lucide-react";
 import { useOrderModal } from "@/context/OrderModalContext";
 import { useBulkEnquiry } from "@/context/BulkEnquiryContext";
+import {
+  handleUnifiedPromecLinkClick,
+  resolveMasterAccountUrl,
+} from "@/lib/masterAccountUrl";
 
 const NAV_LINKS = [
   { label: "Home", href: "https://www.promectools.in/" },
@@ -74,17 +78,12 @@ export default function Header() {
   const [mobileCategoriesOpen, setMobileCategoriesOpen] = useState(false);
   const [mobileNavbarCategoriesOpen, setMobileNavbarCategoriesOpen] = useState(false);
   const categoriesRef = useRef<HTMLDivElement>(null);
-  const { openModal, verifiedUser, openAccountModal } = useOrderModal();
+  const { openModal, verifiedUser } = useOrderModal();
   const { openBulkModal } = useBulkEnquiry();
 
   const handleAccountClick = (e: React.MouseEvent) => {
     e.preventDefault();
-    console.log("[Header] handleAccountClick clicked! verifiedUser:", Boolean(verifiedUser));
-    if (verifiedUser) {
-      window.location.href = "/aquaforceforautocare/account";
-    } else {
-      openAccountModal();
-    }
+    window.location.href = resolveMasterAccountUrl();
   };
 
   useEffect(() => {
@@ -139,6 +138,9 @@ export default function Header() {
         {/* PROMEC Brand Logo */}
         <a
           href="https://www.promectools.in/"
+          onClick={(e) =>
+            handleUnifiedPromecLinkClick(e, "https://www.promectools.in/")
+          }
           className="flex items-center group shrink-0 select-none cursor-pointer transition-transform hover:scale-105 active:scale-95"
           title="PROMEC Tools"
           aria-label="PROMEC Tools Home"
@@ -167,6 +169,7 @@ export default function Header() {
             <a
               key={link.label}
               href={link.href}
+              onClick={(e) => handleUnifiedPromecLinkClick(e, link.href)}
               className="text-[14.5px] lg:text-[16px] font-semibold text-white/90 hover:text-white transition-colors tracking-normal drop-shadow-sm hover:drop-shadow"
             >
               {link.label}
@@ -229,7 +232,10 @@ export default function Header() {
                         <a
                           key={item.name}
                           href={item.href}
-                          onClick={() => setCategoriesOpen(false)}
+                          onClick={(e) => {
+                            setCategoriesOpen(false);
+                            if (item.href) handleUnifiedPromecLinkClick(e, item.href);
+                          }}
                           className={linkClassName}
                         >
                           {content}
@@ -339,7 +345,10 @@ export default function Header() {
                   key={link.label}
                   href={link.href}
                   className="text-[16px] font-semibold text-white/90 hover:text-white py-2.5 px-3 rounded-lg hover:bg-white/10 active:bg-white/15 transition-colors"
-                  onClick={() => setOpen(false)}
+                  onClick={(e) => {
+                    setOpen(false);
+                    handleUnifiedPromecLinkClick(e, link.href);
+                  }}
                 >
                   {link.label}
                 </a>
@@ -389,7 +398,10 @@ export default function Header() {
                           <a
                             key={item.name}
                             href={item.href}
-                            onClick={() => setOpen(false)}
+                            onClick={(e) => {
+                              setOpen(false);
+                              if (item.href) handleUnifiedPromecLinkClick(e, item.href);
+                            }}
                             className={mobileClass}
                           >
                             {mobileContent}
@@ -496,7 +508,10 @@ export default function Header() {
                     <a
                       key={item.name}
                       href={item.href}
-                      onClick={() => setMobileNavbarCategoriesOpen(false)}
+                      onClick={(e) => {
+                        setMobileNavbarCategoriesOpen(false);
+                        if (item.href) handleUnifiedPromecLinkClick(e, item.href);
+                      }}
                       className={linkClassName}
                     >
                       {content}

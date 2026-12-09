@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { orderStore, PromecOrder } from "@/lib/orderStore";
 import { DELHIVERY_API_TOKEN } from "@/lib/delhivery";
+import {
+  fetchFederatedGigOrderById,
+  fetchFederatedGigOrdersByPhone,
+  mergeAndSortOrders,
+} from "@/lib/masterFederation";
 
 export async function GET(req: Request) {
   try {
@@ -12,6 +17,17 @@ export async function GET(req: Request) {
       let order = await orderStore.getOrderById(lookupId);
       if (!order) {
         order = await orderStore.getOrderByRazorpayOrderId(lookupId);
+      }
+
+      if (!order) {
+        const federated = await fetchFederatedGigOrderById(lookupId);
+        if (federated?.order) {
+          return NextResponse.json({
+            success: true,
+            order: federated.order,
+            tracking: federated.tracking,
+          });
+        }
       }
 
       if (!order) {
@@ -169,7 +185,11 @@ export async function GET(req: Request) {
       );
     }
 
-    const orders = await orderStore.getOrdersByPhone(cleanPhone);
+    const [autocareOrders, gigOrders] = await Promise.all([
+      orderStore.getOrdersByPhone(cleanPhone),
+      fetchFederatedGigOrdersByPhone(cleanPhone),
+    ]);
+    const orders = mergeAndSortOrders(autocareOrders, gigOrders);
     return NextResponse.json({
       success: true,
       orders,

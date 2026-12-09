@@ -4,6 +4,7 @@ import path from "path";
 export interface PromecOrder {
   id: string; // Checkout ID e.g. "PROMEC-ORD-..." or legacy "AQUA-R/INV-..."
   invoiceNumber?: string; // Sequential tax invoice number e.g. "AQUA-R/INV-11"
+  sourceSite?: "autocare" | "service_partner";
   createdAt: string;
   updatedAt: string;
   idempotencyKey?: string;

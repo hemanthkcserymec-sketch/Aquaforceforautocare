@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { orderStore } from "@/lib/orderStore";
 import { profileStore } from "@/lib/profileStore";
+import {
+  fetchFederatedGigOrdersByPhone,
+  fetchFederatedGigProfile,
+} from "@/lib/masterFederation";
 
 export async function GET(req: Request) {
   try {
@@ -25,22 +29,28 @@ export async function GET(req: Request) {
       });
     }
 
-    // 2. Fallback to latest customer details from orders
-    const orders = await orderStore.getOrdersByPhone(cleanPhone);
-    if (orders.length > 0) {
-      const latest = orders[0].customer;
+    // 2. Fallback to latest customer details from Autocare or Service Partner orders/profile
+    const [orders, gigOrders, gigProfile] = await Promise.all([
+      orderStore.getOrdersByPhone(cleanPhone),
+      fetchFederatedGigOrdersByPhone(cleanPhone),
+      fetchFederatedGigProfile(cleanPhone),
+    ]);
+    const allOrders = orders.length > 0 ? orders : gigOrders;
+    if (allOrders.length > 0 || (gigProfile && (gigProfile.shippingAddress || gigProfile.fullName || gigProfile.email))) {
+      const latest = allOrders[0]?.customer || ({} as any);
+      const gp = (gigProfile || {}) as Record<string, any>;
       const mergedProfile = {
-        fullName: savedProfile?.fullName || latest.fullName || "",
+        fullName: savedProfile?.fullName || gp.fullName || latest.fullName || "",
         phone: cleanPhone,
-        email: savedProfile?.email || latest.email || "",
-        shippingAddress: savedProfile?.shippingAddress || latest.shippingAddress || "",
-        city: savedProfile?.city || latest.city || "",
-        state: savedProfile?.state || latest.state || "",
-        pincode: savedProfile?.pincode || latest.pincode || "",
-        altPhone: savedProfile?.altPhone || latest.altPhone || "",
-        gstNumber: savedProfile?.gstNumber || latest.gstNumber || "",
+        email: savedProfile?.email || gp.email || latest.email || "",
+        shippingAddress: savedProfile?.shippingAddress || gp.shippingAddress || latest.shippingAddress || "",
+        city: savedProfile?.city || gp.city || latest.city || "",
+        state: savedProfile?.state || gp.state || latest.state || "",
+        pincode: savedProfile?.pincode || gp.pincode || latest.pincode || "",
+        altPhone: savedProfile?.altPhone || gp.altPhone || latest.altPhone || "",
+        gstNumber: savedProfile?.gstNumber || gp.gstNumber || latest.gstNumber || "",
         customerType: "retail" as const,
-        companyName: savedProfile?.companyName || (latest as any).companyName || "",
+        companyName: savedProfile?.companyName || gp.companyName || (latest as any).companyName || "",
         updatedAt: new Date().toISOString(),
       };
 
@@ -83,7 +93,19 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { phone, fullName, email, shippingAddress, city, state, pincode, altPhone, gstNumber, customerType, companyName } = body;
+    const {
+      phone,
+      fullName,
+      email,
+      shippingAddress,
+      city,
+      state,
+      pincode,
+      altPhone,
+      gstNumber,
+      companyName,
+      savedAddresses,
+    } = body;
 
     if (!phone) {
       return NextResponse.json({ success: false, error: "Phone number required" }, { status: 400 });
@@ -103,6 +125,7 @@ export async function POST(req: Request) {
       gstNumber: gstNumber !== undefined ? gstNumber.trim() : "",
       customerType: "retail",
       companyName: companyName !== undefined ? companyName.trim() : "",
+      ...(Array.isArray(savedAddresses) ? { savedAddresses } : {}),
     });
 
     // 2. Update customer details across recent pending/processing orders if any
