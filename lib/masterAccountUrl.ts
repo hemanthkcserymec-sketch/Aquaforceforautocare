@@ -41,3 +41,45 @@ export function handleUnifiedPromecLinkClick(
   window.location.href = relPath;
   return true;
 }
+
+const ACCOUNT_RETURN_STORAGE_KEY = "promec_account_return_to";
+
+/**
+ * Captures the originating non-account PROMEC page from `document.referrer` into
+ * sessionStorage and resolves the target for the `< My Account` back button.
+ */
+export function resolveAccountReturnUrl(): string {
+  if (typeof window === "undefined") return "/";
+
+  try {
+    if (document.referrer) {
+      const refUrl = new URL(document.referrer);
+      const isAccountPath =
+        refUrl.pathname === "/account" ||
+        refUrl.pathname.startsWith("/account/") ||
+        refUrl.pathname === "/aquaforceforautocare/account" ||
+        refUrl.pathname.startsWith("/aquaforceforautocare/account/");
+      const isAllowedHost =
+        refUrl.hostname.includes("promectools.in") ||
+        refUrl.hostname.includes("vercel.app") ||
+        refUrl.hostname === "localhost" ||
+        refUrl.hostname === "127.0.0.1";
+
+      if (!isAccountPath && isAllowedHost) {
+        const target =
+          refUrl.origin === window.location.origin
+            ? `${refUrl.pathname}${refUrl.search}${refUrl.hash}` || "/"
+            : refUrl.href;
+        sessionStorage.setItem(ACCOUNT_RETURN_STORAGE_KEY, target);
+        return target;
+      }
+    }
+
+    const saved = sessionStorage.getItem(ACCOUNT_RETURN_STORAGE_KEY);
+    if (saved) return saved;
+  } catch {
+    // Ignore storage/URL parsing errors
+  }
+
+  return isUnifiedPromecHost() ? "/" : "/aquaforceforautocare";
+}

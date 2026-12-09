@@ -1,8 +1,8 @@
 "use client";
 
-import React from "react";
-import Link from "next/link";
+import React, { useEffect, useState } from "react";
 import { ACCOUNT_ASSET_PREFIX } from "@/components/account/accountTypes";
+import { resolveAccountReturnUrl } from "@/lib/masterAccountUrl";
 
 interface LogoutConfirmModalProps {
   isOpen: boolean;
@@ -61,35 +61,46 @@ interface SignedOutViewProps {
 }
 
 export function SignedOutView({ onSignInAgain }: SignedOutViewProps) {
+  const [returnHref, setReturnHref] = useState<string>("/");
+
+  useEffect(() => {
+    setReturnHref(resolveAccountReturnUrl());
+  }, []);
+
+  const handleBackToOrigin = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    window.location.href = resolveAccountReturnUrl();
+  };
+
   return (
     <div className="min-h-screen bg-[#f5f7fa] md:bg-[#f8fafc] flex flex-col">
       {/* Mobile PROMEC Navbar */}
       <div className="md:hidden w-full px-[16px] pt-[10px] pb-[4px]">
         <div className="bg-[#1b1c1e] rounded-[12px] min-h-[54px] px-[16px] py-[5px] shadow-[0_6px_14px_rgba(15,18,23,0.24)] flex items-center">
-          <Link href="/" aria-label="PROMEC Home">
+          <a href={returnHref} onClick={handleBackToOrigin} aria-label="PROMEC Home">
             <img
               src={`${ACCOUNT_ASSET_PREFIX}/0b518.svg`}
               alt="PROMEC"
               className="w-[166px] h-[15.44px] block object-contain"
             />
-          </Link>
+          </a>
         </div>
       </div>
 
       {/* Desktop Top Header */}
       <header className="hidden md:flex h-[64px] w-full items-center border-b border-[#e2e8f0] bg-white px-[32px]">
-        <Link href="/" className="flex items-center gap-[12px]">
+        <a href={returnHref} onClick={handleBackToOrigin} className="flex items-center gap-[12px]">
           <div className="flex size-[36px] items-center justify-center rounded-full border border-[#e2e8f0] bg-white">
             <img
               src={`${ACCOUNT_ASSET_PREFIX}/88975.svg`}
-              alt="Back to store"
+              alt="Back"
               className="size-[18px] block"
             />
           </div>
           <span className="font-montserrat font-bold text-[16px] text-[#0f1729]">
             My Account
           </span>
-        </Link>
+        </a>
       </header>
 
       <div className="flex-1 flex items-center justify-center p-[16px]">
@@ -111,12 +122,13 @@ export function SignedOutView({ onSignInAgain }: SignedOutViewProps) {
             >
               Sign in
             </button>
-            <Link
-              href="/"
+            <a
+              href={returnHref}
+              onClick={handleBackToOrigin}
               className="w-full bg-white border border-[#e2e8f0] hover:bg-slate-50 rounded-[9px] min-h-[44px] flex items-center justify-center font-open-sans font-bold text-[14px] text-[#0f172a] transition-colors"
             >
-              Back to store
-            </Link>
+              Back
+            </a>
           </div>
         </div>
       </div>

@@ -1,12 +1,12 @@
 "use client";
 
-import React from "react";
-import Link from "next/link";
+import React, { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import {
   ACCOUNT_ASSET_PREFIX,
   AccountTab,
 } from "@/components/account/accountTypes";
+import { resolveAccountReturnUrl } from "@/lib/masterAccountUrl";
 
 interface AccountShellProps {
   activeTab: AccountTab;
@@ -73,6 +73,16 @@ export default function AccountShell({
 }: AccountShellProps) {
   const initial = (displayName || "A").charAt(0).toUpperCase();
   const formattedPhone = phone.startsWith("+") ? phone : `+91 ${phone}`;
+  const [returnHref, setReturnHref] = useState<string>("/");
+
+  useEffect(() => {
+    setReturnHref(resolveAccountReturnUrl());
+  }, []);
+
+  const handleBackToOrigin = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    window.location.href = resolveAccountReturnUrl();
+  };
 
   const isSidebarActive = (itemId: string) => {
     if (itemId === "orders" && activeTab === "order_detail") return true;
@@ -92,15 +102,16 @@ export default function AccountShell({
       `}</style>
       {/* Desktop Top Header */}
       <header className="hidden md:flex sticky top-0 z-30 h-[64px] w-full items-center justify-between border-b-[0.8px] border-[#e2e8f0] bg-white/95 backdrop-blur-[12px] px-[32px] shadow-[0_1px_0_0_rgba(0,0,0,0.05)]">
-        <Link
-          href="/"
+        <a
+          href={returnHref}
+          onClick={handleBackToOrigin}
           className="flex items-center gap-[12px] group cursor-pointer"
         >
           <div className="flex size-[36px] shrink-0 items-center justify-center rounded-full border-[0.8px] border-[rgba(226,232,240,0.9)] bg-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.05)] group-hover:border-slate-300 transition-colors">
             <div className="pr-[2px]">
               <img
                 src={`${ACCOUNT_ASSET_PREFIX}/88975.svg`}
-                alt="Back to store"
+                alt="Back"
                 className="size-[18px] block"
               />
             </div>
@@ -108,7 +119,7 @@ export default function AccountShell({
           <span className="font-montserrat font-bold text-[16px] leading-[24px] text-[#0f1729]">
             My Account
           </span>
-        </Link>
+        </a>
 
         {showVipBadge && (
           <button
@@ -130,12 +141,16 @@ export default function AccountShell({
 
       {/* Mobile White Top Header + Hamburger (=) matching Figma */}
       <header className="md:hidden sticky top-0 z-30 h-[56px] w-full bg-white border-b border-[#e2e8f0] px-[16px] flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-[12px] cursor-pointer">
+        <a
+          href={returnHref}
+          onClick={handleBackToOrigin}
+          className="flex items-center gap-[12px] cursor-pointer"
+        >
           <div className="flex size-[36px] shrink-0 items-center justify-center rounded-full border-[0.8px] border-[rgba(226,232,240,0.9)] bg-white">
             <div className="pr-[2px]">
               <img
                 src={`${ACCOUNT_ASSET_PREFIX}/88975.svg`}
-                alt="Back to store"
+                alt="Back"
                 className="size-[18px] block"
               />
             </div>
@@ -143,7 +158,7 @@ export default function AccountShell({
           <span className="font-montserrat font-bold text-[16px] leading-[24px] text-[#0f1729]">
             My Account
           </span>
-        </Link>
+        </a>
 
         <button
           type="button"

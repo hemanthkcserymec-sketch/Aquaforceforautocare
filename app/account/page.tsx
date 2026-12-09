@@ -19,6 +19,7 @@ import {
   LogoutConfirmModal,
   SignedOutView,
 } from "@/components/account/LogoutConfirmModal";
+import { resolveAccountReturnUrl } from "@/lib/masterAccountUrl";
 import {
   AccountTab,
   AccountUser,
@@ -87,6 +88,10 @@ function AccountContent() {
     undefined
   );
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+
+  useEffect(() => {
+    resolveAccountReturnUrl();
+  }, []);
 
   useEffect(() => {
     if (queryTab) {
@@ -481,7 +486,12 @@ function AccountContent() {
     }
     return (
       <div className="min-h-screen bg-[#f5f7fa] md:bg-[#f8fafc] flex items-center justify-center p-4">
-        <AccountLoginModal onSuccess={handleLoginSuccess} />
+        <AccountLoginModal
+          onSuccess={handleLoginSuccess}
+          onClose={() => {
+            window.location.href = resolveAccountReturnUrl();
+          }}
+        />
       </div>
     );
   }
