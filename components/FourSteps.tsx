@@ -74,11 +74,11 @@ export default function FourSteps() {
         </h2>
       </ScrollReveal>
 
-      {/* Bottom 4-Step Image Cards — horizontal scroll on mobile, 4-col grid on desktop */}
+      {/* Bottom 4-Step Image Cards — horizontal scroll on mobile, full-width 4-col grid on desktop */}
       <ScrollReveal
         direction="up"
         delay={0.1}
-        className="relative z-10 w-full max-w-[1440px] mx-auto sm:px-8 lg:px-[77px] mt-auto"
+        className="relative z-10 w-full sm:px-4 lg:px-6 mt-auto"
       >
         {/* ── Mobile: horizontal scroll ── */}
         <div className="sm:hidden flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-smooth pl-4 pr-4 pb-2 no-scrollbar">
@@ -110,9 +110,9 @@ export default function FourSteps() {
           ))}
         </div>
 
-        {/* ── Desktop: 4-col grid ── */}
+        {/* ── Desktop: full-width 4-col grid ── */}
         <ScrollRevealStagger
-          className="hidden sm:grid sm:grid-cols-4 gap-5 lg:gap-7 max-w-[960px] mx-auto"
+          className="hidden sm:grid sm:grid-cols-4 gap-4 lg:gap-6 w-full"
           staggerDelay={0.08}
         >
           {STEPS.map((step) => (
