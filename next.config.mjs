@@ -149,7 +149,10 @@ const nextConfig = {
     };
   },
   images: {
-    qualities: [75, 85, 90, 100],
+    formats: ["image/avif", "image/webp"],
+    dangerouslyAllowSVG: true,
+    minimumCacheTTL: 2678400,
+    qualities: [75, 80, 82, 85, 90, 100],
     remotePatterns: [
       { protocol: "https", hostname: "images.unsplash.com" },
     ],

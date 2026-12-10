@@ -1,25 +1,25 @@
 import Image from "next/image";
-import ScrollReveal, { ScrollRevealStagger, ScrollRevealItem } from "./ScrollReveal";
+import ScrollReveal from "./ScrollReveal";
 import PerformanceVideoPlayer from "./PerformanceVideoPlayer";
 
 const FEATURES_LEFT = [
   {
-    iconSrc: "/aquaforceforautocare/images/Engineered/Precision engineering-01 Powerful Battery Operation.svg",
+    iconSrc: "/aquaforceforautocare/images/Engineered/Precision%20engineering-01%20Powerful%20Battery%20Operation.svg",
     title: "Powerful Battery Operation",
     desc: "High-voltage lithium cells deliver constant output throughout every wash cycle",
   },
   {
-    iconSrc: "/aquaforceforautocare/images/Engineered/Precision engineering-02 3 Hours Continuous Use.svg",
+    iconSrc: "/aquaforceforautocare/images/Engineered/Precision%20engineering-02%203%20Hours%20Continuous%20Use.svg",
     title: "3 Hours Continuous Use",
     desc: "Extended runtime for multiple vehicle cleaning sessions",
   },
   {
-    iconSrc: "/aquaforceforautocare/images/Engineered/Precision engineering-03 No Power Socket Required.svg",
+    iconSrc: "/aquaforceforautocare/images/Engineered/Precision%20engineering-03%20No%20Power%20Socket%20Required.svg",
     title: "No Power Socket Required",
     desc: "Complete operational freedom anywhere without relying on external power sources",
   },
   {
-    iconSrc: "/aquaforceforautocare/images/Engineered/Precision engineering-04 Cordless & Portable.svg",
+    iconSrc: "/aquaforceforautocare/images/Engineered/Precision%20engineering-04%20Cordless%20%26%20Portable.svg",
     title: "Cordless & Portable",
     desc: "Zero cables, lightweight chassis for easy maneuvering",
   },
@@ -27,33 +27,25 @@ const FEATURES_LEFT = [
 
 const FEATURES_RIGHT = [
   {
-    iconSrc: "/aquaforceforautocare/images/Engineered/Precision engineering-05 Built-In Pressure Pump.svg",
+    iconSrc: "/aquaforceforautocare/images/Engineered/Precision%20engineering-05%20Built-In%20Pressure%20Pump.svg",
     title: "Built-In Pressure Pump",
     desc: "Precision engineering delivers 1400 PSI directly from an integrated internal pump",
   },
   {
-    iconSrc: "/aquaforceforautocare/images/Engineered/Precision engineering-06 Vehicle Optimised.svg",
+    iconSrc: "/aquaforceforautocare/images/Engineered/Precision%20engineering-06%20Vehicle%20Optimised.svg",
     title: "Vehicle Optimised",
     desc: "Precision nozzle for targeted cleaning on wheels, panels, and tight crevices",
   },
   {
-    iconSrc: "/aquaforceforautocare/images/Engineered/Precision engineering-07 Zero Power Reliance.svg",
+    iconSrc: "/aquaforceforautocare/images/Engineered/Precision%20engineering-07%20Zero%20Power%20Reliance.svg",
     title: "Zero Power Reliance",
     desc: "Operates fully independent of electrical outlets, extension cords, or generators",
   },
   {
-    iconSrc: "/aquaforceforautocare/images/Engineered/Precision engineering-08 Compact & Easy to Carry.svg",
+    iconSrc: "/aquaforceforautocare/images/Engineered/Precision%20engineering-08%20Compact%20%26%20Easy%20to%20Carry.svg",
     title: "Compact & Easy to Carry",
     desc: "Dual-module design fits in any vehicle trunk for easy transport and storage",
   },
-];
-
-// 2-Column Mobile Features ordered strictly as shown in screenshot
-const MOBILE_FEATURE_PAIRS = [
-  [FEATURES_LEFT[0], FEATURES_LEFT[1]], // Powerful Battery | 3 Hours Continuous Use
-  [FEATURES_LEFT[2], FEATURES_LEFT[3]], // No Power Socket | Cordless & Portable
-  [FEATURES_RIGHT[0], FEATURES_RIGHT[1]], // Built-In Pressure Pump | Vehicle Optimised
-  [FEATURES_RIGHT[2], FEATURES_RIGHT[3]], // Zero Power Reliance | Compact & Easy to Carry
 ];
 
 export default function EngineeredPerformance() {
@@ -79,103 +71,73 @@ export default function EngineeredPerformance() {
         </p>
       </ScrollReveal>
 
-      {/* ========================================================= */}
-      {/* MOBILE LAYOUT (< lg): Video Player + 2-Column Grid */}
-      {/* ========================================================= */}
-      <div className="lg:hidden max-w-[560px] mx-auto px-3.5 sm:px-6 mt-4 sm:mt-6 flex flex-col items-center">
-        {/* Center Video Player */}
-        <ScrollReveal direction="zoom" className="relative flex flex-col items-center justify-center my-2 w-full">
+      {/* Single Responsive Layout: prevents duplicate <video> and icon mounts */}
+      <div className="max-w-[560px] lg:max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-[80px] mt-4 sm:mt-6 lg:mt-8 grid grid-cols-2 lg:grid-cols-12 gap-2.5 xs:gap-3 sm:gap-4 items-center">
+        {/* Center Column on Desktop / First Row on Mobile: Video Player with Glow */}
+        <ScrollReveal
+          direction="zoom"
+          className="col-span-2 lg:col-span-6 lg:order-2 flex flex-col items-center justify-center relative my-2 lg:my-0 lg:px-2"
+        >
           <PerformanceVideoPlayer />
         </ScrollReveal>
 
-        {/* 2-Column Features Grid Styled as Crisp Modern Cards */}
-        <ScrollRevealStagger className="w-full grid grid-cols-2 gap-2.5 xs:gap-3 sm:gap-4 mt-6 text-left" staggerDelay={0.08}>
-          {MOBILE_FEATURE_PAIRS.flat().map((item) => (
-            <ScrollRevealItem
-              key={item.title}
-              className="flex flex-col items-start bg-white/50 backdrop-blur-xs border border-white/80 rounded-[12px] p-3 xs:p-3.5 shadow-[0_2px_8px_rgba(15,40,75,0.05)] hover:bg-white/70 transition-colors"
-            >
-              {/* Icon in Accent Badge */}
-              <div className="w-7 h-7 xs:w-8 xs:h-8 rounded-[8px] bg-sky-600/10 flex items-center justify-center mb-2 shrink-0 p-1">
-                <Image
-                  src={item.iconSrc}
-                  alt={item.title}
-                  width={32}
-                  height={32}
-                  className="w-full h-full object-contain"
-                />
-              </div>
-              {/* Title */}
-              <h3 className="text-[12px] xs:text-[13px] sm:text-[14.5px] font-bold font-montserrat text-[#0F1729] leading-tight">
-                {item.title}
-              </h3>
-              {/* Description */}
-              <p className="text-[10.5px] xs:text-[11px] sm:text-[12px] text-slate-600 font-open-sans mt-1 leading-snug font-normal">
-                {item.desc}
-              </p>
-            </ScrollRevealItem>
-          ))}
-        </ScrollRevealStagger>
-      </div>
-
-      {/* ========================================================= */}
-      {/* DESKTOP LAYOUT (>= lg): 3-Column Layout */}
-      {/* ========================================================= */}
-      <div className="hidden lg:grid max-w-[1440px] mx-auto px-6 sm:px-12 lg:px-[80px] grid-cols-12 gap-4 items-center mt-8">
         {/* Left Column (4 Features) */}
-        <ScrollReveal direction="right" delay={0.1} className="col-span-3 flex flex-col gap-10 text-right">
+        <div className="contents lg:flex lg:flex-col lg:col-span-3 lg:order-1 lg:gap-10 lg:text-right">
           {FEATURES_LEFT.map((item) => (
-            <div key={item.title} className="flex flex-row-reverse items-start gap-4">
-              <div className="w-8 h-8 lg:w-9 lg:h-9 shrink-0 relative mt-0.5">
+            <div
+              key={item.title}
+              className="flex flex-col items-start text-left bg-white/50 backdrop-blur-xs border border-white/80 rounded-[12px] p-3 xs:p-3.5 shadow-[0_2px_8px_rgba(15,40,75,0.05)] hover:bg-white/70 transition-colors lg:flex-row-reverse lg:items-start lg:text-right lg:gap-4 lg:bg-transparent lg:backdrop-blur-none lg:border-0 lg:rounded-none lg:p-0 lg:shadow-none lg:hover:bg-transparent"
+            >
+              <div className="w-7 h-7 xs:w-8 xs:h-8 rounded-[8px] bg-sky-600/10 flex items-center justify-center mb-2 shrink-0 p-1 lg:w-9 lg:h-9 lg:rounded-none lg:bg-transparent lg:mb-0 lg:p-0 lg:mt-0.5 relative">
                 <Image
                   src={item.iconSrc}
                   alt={item.title}
                   width={36}
                   height={36}
+                  unoptimized
                   className="w-full h-full object-contain"
                 />
               </div>
               <div>
-                <h3 className="text-[15px] font-bold font-montserrat text-slate-900">
+                <h3 className="text-[12px] xs:text-[13px] sm:text-[14.5px] lg:text-[15px] font-bold font-montserrat text-[#0F1729] lg:text-slate-900 leading-tight">
                   {item.title}
                 </h3>
-                <p className="text-xs text-slate-600 font-open-sans mt-1 leading-relaxed max-w-[260px] ml-auto">
+                <p className="text-[10.5px] xs:text-[11px] sm:text-[12px] text-slate-600 font-open-sans mt-1 leading-snug lg:leading-relaxed font-normal lg:max-w-[260px] lg:ml-auto">
                   {item.desc}
                 </p>
               </div>
             </div>
           ))}
-        </ScrollReveal>
-
-        {/* Center Column: Video Player with Glow */}
-        <ScrollReveal direction="zoom" className="col-span-6 flex items-center justify-center relative px-2">
-          <PerformanceVideoPlayer />
-        </ScrollReveal>
+        </div>
 
         {/* Right Column (4 Features) */}
-        <ScrollReveal direction="left" delay={0.1} className="col-span-3 flex flex-col gap-10 text-left">
+        <div className="contents lg:flex lg:flex-col lg:col-span-3 lg:order-3 lg:gap-10 lg:text-left">
           {FEATURES_RIGHT.map((item) => (
-            <div key={item.title} className="flex items-start gap-4">
-              <div className="w-8 h-8 lg:w-9 lg:h-9 shrink-0 relative mt-0.5">
+            <div
+              key={item.title}
+              className="flex flex-col items-start text-left bg-white/50 backdrop-blur-xs border border-white/80 rounded-[12px] p-3 xs:p-3.5 shadow-[0_2px_8px_rgba(15,40,75,0.05)] hover:bg-white/70 transition-colors lg:flex-row lg:items-start lg:gap-4 lg:bg-transparent lg:backdrop-blur-none lg:border-0 lg:rounded-none lg:p-0 lg:shadow-none lg:hover:bg-transparent"
+            >
+              <div className="w-7 h-7 xs:w-8 xs:h-8 rounded-[8px] bg-sky-600/10 flex items-center justify-center mb-2 shrink-0 p-1 lg:w-9 lg:h-9 lg:rounded-none lg:bg-transparent lg:mb-0 lg:p-0 lg:mt-0.5 relative">
                 <Image
                   src={item.iconSrc}
                   alt={item.title}
                   width={36}
                   height={36}
+                  unoptimized
                   className="w-full h-full object-contain"
                 />
               </div>
               <div>
-                <h3 className="text-[15px] font-bold font-montserrat text-slate-900">
+                <h3 className="text-[12px] xs:text-[13px] sm:text-[14.5px] lg:text-[15px] font-bold font-montserrat text-[#0F1729] lg:text-slate-900 leading-tight">
                   {item.title}
                 </h3>
-                <p className="text-xs text-slate-600 font-open-sans mt-1 leading-relaxed max-w-[260px]">
+                <p className="text-[10.5px] xs:text-[11px] sm:text-[12px] text-slate-600 font-open-sans mt-1 leading-snug lg:leading-relaxed font-normal lg:max-w-[260px]">
                   {item.desc}
                 </p>
               </div>
             </div>
           ))}
-        </ScrollReveal>
+        </div>
       </div>
     </section>
   );

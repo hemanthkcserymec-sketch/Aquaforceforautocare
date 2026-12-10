@@ -6,7 +6,7 @@ import { X, ChevronLeft, ChevronRight, Star, Truck, RotateCcw, CheckCircle2, Arr
 import EmiCalculatorModal from "./EmiCalculatorModal";
 import { QRCodeSVG } from "qrcode.react";
 import { PROMEC_PAYLATER_OFFERS_METADATA, REAL_RAZORPAY_CASHBACK_OFFERS } from "@/lib/razorpayOffers";
-import { trackBeginCheckout } from "@/lib/analytics";
+import { trackBeginCheckout, trackPurchase } from "@/lib/analytics";
 
 interface OrderModalProps {
   isOpen: boolean;
@@ -2575,15 +2575,16 @@ interface CheckoutSubmitOptions {
           setIsSubmitted(true);
           setIsVerifyingCardOtp(false);
 
-          if (typeof window !== "undefined" && (window as any).fbq) {
-            (window as any).fbq("track", "Purchase", {
-              value: totalPrice,
-              currency: "INR",
-              content_name: `${PRODUCT_DATA.name} (${currentColor.name})`,
-              content_type: "product",
-              num_items: quantity,
-            });
-          }
+          const confirmedOrderId =
+            verifyData?.invoiceNumber || verifyData?.orderId || orderData.orderId || orderData.id;
+
+          trackPurchase({
+            orderId: confirmedOrderId || payId,
+            value: totalPrice,
+            paymentMethod: isEmi ? "EMI" : "Card",
+            productName: `${PRODUCT_DATA.name} (${currentColor.name})`,
+            quantity,
+          });
 
           saveCustomerSessionToStorage(formData.phone, customerFullName, formData);
 
@@ -2593,8 +2594,6 @@ interface CheckoutSubmitOptions {
           const methodLabel = isEmi
             ? `EMI on Card (${selectedEmiBankObj?.name || "Bank"} - ${selectedTenure} Months)`
             : "Credit/Debit Card";
-          const confirmedOrderId =
-            verifyData?.invoiceNumber || verifyData?.orderId || orderData.orderId || orderData.id;
           window.location.href = `${targetThankYou}?payment_id=${encodeURIComponent(payId)}&order_id=${encodeURIComponent(confirmedOrderId)}&amount=${encodeURIComponent(totalPrice)}&total_amount=${encodeURIComponent(totalPrice)}&name=${encodeURIComponent(customerFullName)}&phone=${encodeURIComponent(formData.phone)}&method=${encodeURIComponent(methodLabel)}${verifyData.waybill ? `&waybill=${encodeURIComponent(verifyData.waybill)}` : ""}`;
         } catch (err: any) {
           console.error("Card payment verification error:", err);
@@ -3168,23 +3167,22 @@ interface CheckoutSubmitOptions {
       setIsCodSuccess(isCodOrder);
       setIsSubmitted(true);
 
-      if (typeof window !== "undefined" && (window as any).fbq) {
-        (window as any).fbq("track", "Purchase", {
-          value: advanceAmountPaid,
-          currency: "INR",
-          content_name: `${PRODUCT_DATA.name} (${currentColor.name})`,
-          content_type: "product",
-          num_items: quantity,
-        });
-      }
+      const displayOrderId =
+        verifyData?.invoiceNumber || verifyData?.orderId || orderId || razorpayOrderId;
+
+      trackPurchase({
+        orderId: displayOrderId || payId,
+        value: advanceAmountPaid,
+        paymentMethod: isCodOrder ? "10% Cash on Delivery" : isEmiMode ? "No Cost EMI" : "Full Online Payment",
+        productName: `${PRODUCT_DATA.name} (${currentColor.name})`,
+        quantity,
+      });
 
       saveCustomerSessionToStorage(formData.phone, formData.fullName, formData);
 
       const targetThankYou = window.location.pathname.startsWith("/aquaforceforautocare")
         ? "/aquaforceforautocare/thank-you"
         : "/thank-you";
-      const displayOrderId =
-        verifyData?.invoiceNumber || verifyData?.orderId || orderId || razorpayOrderId;
       setTimeout(() => {
         window.location.href = `${targetThankYou}?payment_id=${encodeURIComponent(payId)}&order_id=${encodeURIComponent(displayOrderId)}&amount=${encodeURIComponent(advanceAmountPaid)}&total_amount=${encodeURIComponent(totalAmount)}&cod_balance=${encodeURIComponent(codBalanceDue)}&name=${encodeURIComponent(formData.fullName)}&phone=${encodeURIComponent(formData.phone)}&method=${encodeURIComponent(isCodOrder ? "10% Cash on Delivery" : isEmiMode ? "No Cost EMI" : "Full Online Payment")}${generatedWaybill ? `&waybill=${encodeURIComponent(generatedWaybill)}` : ""}`;
       }, 3000);

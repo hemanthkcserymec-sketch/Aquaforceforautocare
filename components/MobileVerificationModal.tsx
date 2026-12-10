@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { X, RotateCcw, AlertCircle, Loader2 } from "lucide-react";
+import { trackLead } from "@/lib/analytics";
 
 interface MobileVerificationModalProps {
   isOpen: boolean;
@@ -231,9 +232,16 @@ export default function MobileVerificationModal({
         throw new Error(data.error || "Invalid verification code. Please try again.");
       }
 
+      const cleanVerifiedPhone = phone.replace(/\D/g, "");
+      trackLead({
+        source: "otp_verified",
+        contentName: "AquaForce 1400 Buy Now OTP",
+        dedupeKey: `otp_${cleanVerifiedPhone}`,
+      });
+
       onVerified({
         fullName: fullName.trim(),
-        phone: phone.replace(/\D/g, ""),
+        phone: cleanVerifiedPhone,
       });
       onClose();
     } catch (err: any) {

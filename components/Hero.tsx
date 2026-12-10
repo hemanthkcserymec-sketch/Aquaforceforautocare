@@ -12,8 +12,25 @@ const TOTAL_SLIDES = 4;
 
 export default function Hero() {
   const [currentSlide, setCurrentSlide] = useState(0);
+  const [mountedSlides, setMountedSlides] = useState<number[]>([0]);
   const { openModal } = useOrderModal();
   const { openBulkModal } = useBulkEnquiry();
+
+  const ensureSlideMounted = (slideIdx: number) => {
+    setMountedSlides((prev) =>
+      prev.includes(slideIdx) ? prev : [...prev, slideIdx]
+    );
+  };
+
+  useEffect(() => {
+    const nextSlide = (currentSlide + 1) % TOTAL_SLIDES;
+    const delay = currentSlide === 0 && mountedSlides.length === 1 ? 1500 : 150;
+    const timer = setTimeout(() => {
+      ensureSlideMounted(currentSlide);
+      ensureSlideMounted(nextSlide);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [currentSlide, mountedSlides.length]);
 
   // Touch Swipe State
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
@@ -77,7 +94,7 @@ export default function Hero() {
             alt="Aquaforce 1400 Cordless Portable Pressure Washer"
             fill
             priority
-            quality={100}
+            quality={82}
             sizes="100vw"
             className="object-cover object-center"
           />
@@ -90,7 +107,7 @@ export default function Hero() {
             alt="Aquaforce 1400 Cordless Portable Pressure Washer car wash outdoor"
             fill
             priority
-            quality={100}
+            quality={82}
             sizes="100vw"
             className="object-cover object-center"
           />
@@ -228,26 +245,30 @@ export default function Hero() {
       >
         {/* Mobile Background Image */}
         <div className="sm:hidden absolute inset-0 z-0">
-          <Image
-            src="/aquaforceforautocare/images/Hero%20section%20Images/2.1.webp"
-            alt="Aquaforce 1400 Promotional Launch Offer 26% OFF"
-            fill
-            quality={100}
-            sizes="100vw"
-            className="object-cover object-center"
-          />
+          {(mountedSlides.includes(1) || currentSlide === 1) && (
+            <Image
+              src="/aquaforceforautocare/images/Hero%20section%20Images/2.1.webp"
+              alt="Aquaforce 1400 Promotional Launch Offer 26% OFF"
+              fill
+              quality={82}
+              sizes="100vw"
+              className="object-cover object-center"
+            />
+          )}
         </div>
 
         {/* Desktop Background Image */}
         <div className="hidden sm:block absolute inset-0 z-0">
-          <Image
-            src="/aquaforceforautocare/images/Hero%20section%20Images/2.webp"
-            alt="Aquaforce 1400 Promotional Launch Offer 26% OFF"
-            fill
-            quality={100}
-            sizes="100vw"
-            className="object-cover object-center"
-          />
+          {(mountedSlides.includes(1) || currentSlide === 1) && (
+            <Image
+              src="/aquaforceforautocare/images/Hero%20section%20Images/2.webp"
+              alt="Aquaforce 1400 Promotional Launch Offer 26% OFF"
+              fill
+              quality={82}
+              sizes="100vw"
+              className="object-cover object-center"
+            />
+          )}
           {/* Left-to-Right Rich Contrast Gradient Overlay (Fixes white-on-white text against sky) */}
           <div className="absolute inset-y-0 left-0 w-full sm:w-[72%] lg:w-[60%] bg-gradient-to-r from-slate-950/90 via-slate-950/65 via-65% to-transparent pointer-events-none" />
           {/* Top-to-Bottom Navbar Gradient */}
@@ -381,26 +402,30 @@ export default function Hero() {
       >
         {/* Mobile Background Image */}
         <div className="sm:hidden absolute inset-0 z-0">
-          <Image
-            src="/aquaforceforautocare/images/Hero%20section%20Images/3.1.webp"
-            alt="Aquaforce 1400 No Power No Socket"
-            fill
-            quality={100}
-            sizes="100vw"
-            className="object-cover object-center"
-          />
+          {(mountedSlides.includes(2) || currentSlide === 2) && (
+            <Image
+              src="/aquaforceforautocare/images/Hero%20section%20Images/3.1.webp"
+              alt="Aquaforce 1400 No Power No Socket"
+              fill
+              quality={82}
+              sizes="100vw"
+              className="object-cover object-center"
+            />
+          )}
         </div>
 
         {/* Desktop Background Image */}
         <div className="hidden sm:block absolute inset-0 z-0">
-          <Image
-            src="/aquaforceforautocare/images/Hero%20section%20Images/3.webp"
-            alt="Aquaforce 1400 No Power No Socket Driveway Washing Scene"
-            fill
-            quality={100}
-            sizes="100vw"
-            className="object-cover object-center"
-          />
+          {(mountedSlides.includes(2) || currentSlide === 2) && (
+            <Image
+              src="/aquaforceforautocare/images/Hero%20section%20Images/3.webp"
+              alt="Aquaforce 1400 No Power No Socket Driveway Washing Scene"
+              fill
+              quality={82}
+              sizes="100vw"
+              className="object-cover object-center"
+            />
+          )}
           {/* Subtle bottom gradient so device is 100% visible and buttons remain crisp */}
           <div className="absolute inset-x-0 bottom-0 h-36 sm:h-44 bg-gradient-to-t from-slate-950/80 via-slate-950/30 to-transparent pointer-events-none" />
         </div>
@@ -517,26 +542,30 @@ export default function Hero() {
       >
         {/* Mobile Background Image */}
         <div className="sm:hidden absolute inset-0 z-0">
-          <Image
-            src="/aquaforceforautocare/images/Hero%20section%20Images/4.1.webp"
-            alt="Aquaforce 1400 Cordless Powerful Portable Bike Washing"
-            fill
-            quality={100}
-            sizes="100vw"
-            className="object-cover object-center"
-          />
+          {(mountedSlides.includes(3) || currentSlide === 3) && (
+            <Image
+              src="/aquaforceforautocare/images/Hero%20section%20Images/4.1.webp"
+              alt="Aquaforce 1400 Cordless Powerful Portable Bike Washing"
+              fill
+              quality={82}
+              sizes="100vw"
+              className="object-cover object-center"
+            />
+          )}
         </div>
 
         {/* Desktop Background Image */}
         <div className="hidden sm:block absolute inset-0 z-0">
-          <Image
-            src="/aquaforceforautocare/images/Hero%20section%20Images/4.webp"
-            alt="Aquaforce 1400 Cordless Powerful Portable Adventure Bike Washing"
-            fill
-            quality={100}
-            sizes="100vw"
-            className="object-cover object-center"
-          />
+          {(mountedSlides.includes(3) || currentSlide === 3) && (
+            <Image
+              src="/aquaforceforautocare/images/Hero%20section%20Images/4.webp"
+              alt="Aquaforce 1400 Cordless Powerful Portable Adventure Bike Washing"
+              fill
+              quality={82}
+              sizes="100vw"
+              className="object-cover object-center"
+            />
+          )}
           {/* Subtle bottom gradient */}
           <div className="absolute inset-x-0 bottom-0 h-36 sm:h-44 bg-gradient-to-t from-slate-950/80 via-slate-950/30 to-transparent pointer-events-none" />
         </div>

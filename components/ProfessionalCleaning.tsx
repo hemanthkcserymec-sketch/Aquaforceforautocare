@@ -52,7 +52,7 @@ export default function ProfessionalCleaning() {
               src="/aquaforceforautocare/images/Remainig%20images/12%20Mobile.webp"
               alt="Car detailing with high pressure water spray outdoors"
               fill
-              quality={100}
+              quality={82}
               sizes="(max-width: 1024px) 100vw, 940px"
               className="object-cover lg:hidden"
             />
@@ -61,7 +61,7 @@ export default function ProfessionalCleaning() {
               src="/aquaforceforautocare/images/Remainig%20images/12.webp"
               alt="Car detailing with high pressure water spray outdoors"
               fill
-              quality={100}
+              quality={82}
               sizes="(max-width: 1024px) 100vw, 940px"
               className="object-cover hidden lg:block"
             />
@@ -74,7 +74,7 @@ export default function ProfessionalCleaning() {
               src="/aquaforceforautocare/images/Remainig%20images/Moto%20mobile.webp"
               alt="Aquaforce motorcycle washing cordless power"
               fill
-              quality={100}
+              quality={82}
               sizes="(max-width: 1024px) 100vw, 324px"
               className="object-cover object-center lg:hidden"
             />
@@ -83,7 +83,7 @@ export default function ProfessionalCleaning() {
               src="/aquaforceforautocare/images/use-cases/2.webp"
               alt="Aquaforce motorcycle washing cordless power"
               fill
-              quality={100}
+              quality={82}
               sizes="(max-width: 1024px) 100vw, 324px"
               className="object-cover object-center hidden lg:block"
             />

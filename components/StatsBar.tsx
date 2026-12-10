@@ -15,6 +15,7 @@ export default function StatsBar() {
                 alt="Aquaforce Battery 3 Hours Continuous Use"
                 width={48}
                 height={48}
+                unoptimized
                 className="w-10 h-10 sm:w-12 sm:h-12 object-contain"
               />
             </div>
@@ -38,6 +39,7 @@ export default function StatsBar() {
                 alt="Aquaforce High Pressure Pump"
                 width={48}
                 height={48}
+                unoptimized
                 className="w-10 h-10 sm:w-12 sm:h-12 object-contain"
               />
             </div>
@@ -61,6 +63,7 @@ export default function StatsBar() {
                 alt="Aquaforce No Sockets Needed"
                 width={48}
                 height={48}
+                unoptimized
                 className="w-10 h-10 sm:w-12 sm:h-12 object-contain"
               />
             </div>
@@ -84,6 +87,7 @@ export default function StatsBar() {
                 alt="Aquaforce Cordless 100% Wireless"
                 width={48}
                 height={48}
+                unoptimized
                 className="w-10 h-10 sm:w-12 sm:h-12 object-contain"
               />
             </div>

@@ -263,14 +263,16 @@ export default function UseCase() {
                       : "opacity-0 scale-[1.03] z-0 pointer-events-none"
                   }`}
                 >
-                  <Image
-                    src={item.image}
-                    alt={item.label}
-                    fill
-                    quality={100}
-                    sizes="(max-width: 768px) 100vw, 540px"
-                    className="object-cover object-center"
-                  />
+                  {(idx === activeIndex || idx === (activeIndex + 1) % USE_CASES.length || idx === 0) && (
+                    <Image
+                      src={item.image}
+                      alt={item.label}
+                      fill
+                      quality={82}
+                      sizes="(max-width: 768px) 100vw, 540px"
+                      className="object-cover object-center"
+                    />
+                  )}
                 </div>
               ))}
             </div>
@@ -325,14 +327,16 @@ export default function UseCase() {
                       : "opacity-0 scale-[1.02] z-0 pointer-events-none"
                   }`}
                 >
-                  <Image
-                    src={item.image}
-                    alt={item.label}
-                    fill
-                    quality={100}
-                    sizes="560px"
-                    className="object-cover object-center"
-                  />
+                  {(idx === activeIndex || idx === (activeIndex + 1) % USE_CASES.length || idx === 0) && (
+                    <Image
+                      src={item.image}
+                      alt={item.label}
+                      fill
+                      quality={82}
+                      sizes="560px"
+                      className="object-cover object-center"
+                    />
+                  )}
                 </div>
               ))}
             </div>

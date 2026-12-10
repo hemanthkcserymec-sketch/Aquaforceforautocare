@@ -39,7 +39,7 @@ export default function WashWithoutLimits() {
               src="/aquaforceforautocare/images/Remainig%20images/left.webp"
               alt="Aquaforce 1400 cordless vehicle detailing"
               fill
-              quality={100}
+              quality={82}
               sizes="(max-width: 768px) 100vw, 50vw"
               className="object-cover object-center"
             />
@@ -51,7 +51,7 @@ export default function WashWithoutLimits() {
               src="/aquaforceforautocare/images/Remainig%20images/right.webp"
               alt="Aquaforce 1400 outdoor car detailing"
               fill
-              quality={100}
+              quality={82}
               sizes="(max-width: 768px) 100vw, 50vw"
               className="object-cover object-center"
             />

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
@@ -11,6 +11,7 @@ import {
   PhoneCall,
   Home,
 } from "lucide-react";
+import { trackLead } from "@/lib/analytics";
 
 function InquiryThankYouContent() {
   const searchParams = useSearchParams();
@@ -22,6 +23,14 @@ function InquiryThankYouContent() {
   const timeline = searchParams.get("timeline") || "";
   const customerType = searchParams.get("customerType") || "";
   const category = searchParams.get("category") || "";
+
+  useEffect(() => {
+    trackLead({
+      source: "inquiry_form",
+      contentName: `AquaForce 1400 Bulk Inquiry (${quantity})`,
+      dedupeKey: `inquiry_${phone || name || "form"}`,
+    });
+  }, [name, phone, quantity]);
 
   const whatsappMessage = encodeURIComponent(
     `Hi AMEC Team, I submitted an enterprise inquiry for AquaForce 1400 (Qty: ${quantity} units${
@@ -46,6 +55,7 @@ function InquiryThankYouContent() {
                 alt="PROMEC"
                 fill
                 priority
+                unoptimized
                 className="object-contain object-left"
               />
             </div>

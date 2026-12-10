@@ -211,6 +211,7 @@ function InquiryFormContent() {
                 alt="PROMEC"
                 fill
                 priority
+                unoptimized
                 className="object-contain object-left"
               />
             </div>

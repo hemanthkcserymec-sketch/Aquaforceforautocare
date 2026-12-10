@@ -60,6 +60,7 @@ export default function CompactModules() {
                     alt={m.title}
                     width={48}
                     height={48}
+                    unoptimized
                     className="w-full h-full object-contain"
                   />
                 </div>

@@ -35,10 +35,10 @@ export default function Preloader() {
       finishTimer = setTimeout(() => {
         if (isCancelled) return;
         setIsFinished(true);
-      }, 450);
+      }, 300);
     };
 
-    hideTimer = setTimeout(hide, 900);
+    hideTimer = setTimeout(hide, 400);
 
     return () => {
       isCancelled = true;

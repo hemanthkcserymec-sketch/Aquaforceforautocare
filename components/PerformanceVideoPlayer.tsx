@@ -260,19 +260,17 @@ export default function PerformanceVideoPlayer({
               ref={videoRef}
               muted={isMuted}
               playsInline
-              preload={isInView ? "metadata" : "none"}
+              preload="none"
+              poster="/aquaforceforautocare/images/Remainig%20images/features%20image.webp"
               onEnded={handleVideoEnded}
               onClick={togglePlay}
               className="w-full h-full object-cover cursor-pointer block"
             >
               {isInView && (
-                <>
-                  {videoSrc && <source src={videoSrc} type="video/mp4" />}
-                  <source src="/aquaforceforautocare/ASMR_PROMEC_LAPTOP_compressed.mp4" type="video/mp4" />
-                  <source src="/ASMR_PROMEC_LAPTOP_compressed.mp4" type="video/mp4" />
-                  <source src="/aquaforceforautocare/ASMR%20PROMEC%20LAPTOP.mp4" type="video/mp4" />
-                  <source src="/ASMR%20PROMEC%20LAPTOP.mp4" type="video/mp4" />
-                </>
+                <source
+                  src={videoSrc || "/aquaforceforautocare/ASMR_PROMEC_LAPTOP_compressed.mp4"}
+                  type="video/mp4"
+                />
               )}
             </video>
 
@@ -327,6 +325,8 @@ export default function PerformanceVideoPlayer({
               <img
                 src="/aquaforceforautocare/images/Remainig%20images/features%20image.webp"
                 alt="Aquaforce 1400 PSI TECH portable high pressure washer machine"
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full max-w-full max-h-full object-contain transition-transform duration-300 group-hover:scale-[1.03] drop-shadow-[0_15px_30px_rgba(15,40,75,0.12)]"
               />
             </div>

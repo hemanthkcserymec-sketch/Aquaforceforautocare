@@ -78,8 +78,51 @@ export default function Header() {
   const [mobileCategoriesOpen, setMobileCategoriesOpen] = useState(false);
   const [mobileNavbarCategoriesOpen, setMobileNavbarCategoriesOpen] = useState(false);
   const categoriesRef = useRef<HTMLDivElement>(null);
+  const categoriesPinnedRef = useRef(false);
+  const categoriesCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { openModal, verifiedUser } = useOrderModal();
   const { openBulkModal } = useBulkEnquiry();
+
+  const clearCategoriesCloseTimer = () => {
+    if (categoriesCloseTimerRef.current) {
+      clearTimeout(categoriesCloseTimerRef.current);
+      categoriesCloseTimerRef.current = null;
+    }
+  };
+
+  const closeCategoriesMenu = () => {
+    clearCategoriesCloseTimer();
+    categoriesPinnedRef.current = false;
+    setCategoriesOpen(false);
+  };
+
+  const handleCategoriesMouseEnter = () => {
+    clearCategoriesCloseTimer();
+    setCategoriesOpen(true);
+  };
+
+  const handleCategoriesMouseLeave = () => {
+    if (categoriesPinnedRef.current) return;
+    clearCategoriesCloseTimer();
+    categoriesCloseTimerRef.current = setTimeout(() => {
+      if (!categoriesPinnedRef.current) {
+        setCategoriesOpen(false);
+      }
+    }, 140);
+  };
+
+  const handleCategoriesButtonClick = () => {
+    clearCategoriesCloseTimer();
+    if (!categoriesOpen) {
+      categoriesPinnedRef.current = true;
+      setCategoriesOpen(true);
+    } else if (!categoriesPinnedRef.current) {
+      categoriesPinnedRef.current = true;
+    } else {
+      categoriesPinnedRef.current = false;
+      setCategoriesOpen(false);
+    }
+  };
 
   const handleAccountClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -92,11 +135,21 @@ export default function Header() {
         categoriesRef.current &&
         !categoriesRef.current.contains(e.target as Node)
       ) {
-        setCategoriesOpen(false);
+        closeCategoriesMenu();
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        closeCategoriesMenu();
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+      clearCategoriesCloseTimer();
+    };
   }, []);
 
   useEffect(() => {
@@ -157,6 +210,7 @@ export default function Header() {
               alt="PROMEC"
               fill
               priority
+              unoptimized
               sizes="(max-width: 640px) 135px, (max-width: 1024px) 170px, 200px"
               className="object-contain object-left"
             />
@@ -180,12 +234,12 @@ export default function Header() {
           <div
             ref={categoriesRef}
             className="relative"
-            onMouseEnter={() => setCategoriesOpen(true)}
-            onMouseLeave={() => setCategoriesOpen(false)}
+            onMouseEnter={handleCategoriesMouseEnter}
+            onMouseLeave={handleCategoriesMouseLeave}
           >
             <button
               type="button"
-              onClick={() => setCategoriesOpen((v) => !v)}
+              onClick={handleCategoriesButtonClick}
               aria-expanded={categoriesOpen}
               className="flex items-center gap-1.5 text-[14.5px] lg:text-[16px] font-semibold text-white/90 hover:text-white transition-colors tracking-normal drop-shadow-sm hover:drop-shadow cursor-pointer select-none py-1 group"
             >
@@ -202,7 +256,7 @@ export default function Header() {
             {categoriesOpen && (
               <div
                 className={`absolute top-full left-0 z-50 animate-in fade-in slide-in-from-top-2 duration-150 ${
-                  scrolled ? "pt-7 sm:pt-8" : "pt-9 sm:pt-11"
+                  scrolled ? "pt-4 sm:pt-5" : "pt-5 sm:pt-6"
                 }`}
               >
                 <div className="w-[285px] sm:w-[295px] bg-black/95 backdrop-blur-2xl border border-white/15 rounded-xl shadow-[0_16px_40px_rgba(0,0,0,0.85)] p-2 space-y-0.5">
@@ -233,8 +287,11 @@ export default function Header() {
                           key={item.name}
                           href={item.href}
                           onClick={(e) => {
-                            setCategoriesOpen(false);
-                            if (item.href) handleUnifiedPromecLinkClick(e, item.href);
+                            if (item.href && handleUnifiedPromecLinkClick(e, item.href)) {
+                              closeCategoriesMenu();
+                              return;
+                            }
+                            setTimeout(closeCategoriesMenu, 150);
                           }}
                           className={linkClassName}
                         >
@@ -247,7 +304,7 @@ export default function Header() {
                       <Link
                         key={item.name}
                         href={item.href || "#"}
-                        onClick={() => setCategoriesOpen(false)}
+                        onClick={closeCategoriesMenu}
                         className={linkClassName}
                       >
                         {content}
@@ -418,8 +475,11 @@ export default function Header() {
                             key={item.name}
                             href={item.href}
                             onClick={(e) => {
-                              setOpen(false);
-                              if (item.href) handleUnifiedPromecLinkClick(e, item.href);
+                              if (item.href && handleUnifiedPromecLinkClick(e, item.href)) {
+                                setOpen(false);
+                                return;
+                              }
+                              setTimeout(() => setOpen(false), 150);
                             }}
                             className={mobileClass}
                           >
@@ -528,8 +588,11 @@ export default function Header() {
                       key={item.name}
                       href={item.href}
                       onClick={(e) => {
-                        setMobileNavbarCategoriesOpen(false);
-                        if (item.href) handleUnifiedPromecLinkClick(e, item.href);
+                        if (item.href && handleUnifiedPromecLinkClick(e, item.href)) {
+                          setMobileNavbarCategoriesOpen(false);
+                          return;
+                        }
+                        setTimeout(() => setMobileNavbarCategoriesOpen(false), 150);
                       }}
                       className={linkClassName}
                     >

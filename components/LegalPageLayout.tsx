@@ -48,12 +48,13 @@ export default function LegalPageLayout({
               aria-label="PROMEC Tools Home"
             >
               <Image
-                src="/aquaforceforgigworkers/images/promec-logo.svg"
+                src="/aquaforceforautocare/images/promec-logo.svg"
                 alt="PROMEC"
                 fill
                 sizes="(max-width: 640px) 125px, 155px"
                 className="object-contain object-left"
                 priority
+                unoptimized
               />
             </a>
           </div>

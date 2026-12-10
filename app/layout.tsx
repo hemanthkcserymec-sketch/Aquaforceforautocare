@@ -15,14 +15,12 @@ import GoogleAnalytics from "@/components/GoogleAnalytics";
 
 const inter = Inter({
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700", "800", "900"],
   variable: "--font-inter",
   display: "swap",
 });
 
 const montserrat = Montserrat({
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700", "800", "900"],
   style: ["normal", "italic"],
   variable: "--font-montserrat",
   display: "swap",
@@ -30,23 +28,23 @@ const montserrat = Montserrat({
 
 const montserratAlternates = Montserrat_Alternates({
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700", "800", "900"],
+  weight: ["500", "700"],
   variable: "--font-montserrat-alternates",
   display: "swap",
+  preload: false,
 });
 
 const openSans = Open_Sans({
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700", "800"],
   variable: "--font-open-sans",
   display: "swap",
 });
 
 const unbounded = Unbounded({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800", "900"],
   variable: "--font-unbounded",
   display: "swap",
+  preload: false,
 });
 
 export const viewport: Viewport = {
@@ -142,13 +140,13 @@ export default function RootLayout({
             100% { opacity: 0; visibility: hidden; pointer-events: none; }
           }
           #promec-preloader {
-            animation: preloader-failsafe 3.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            animation: preloader-failsafe 1.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
           }
           html.promec-preloader-done #promec-preloader {
             opacity: 0 !important;
             visibility: hidden !important;
             pointer-events: none !important;
-            transition: opacity 450ms cubic-bezier(0.16, 1, 0.3, 1), visibility 450ms ease;
+            transition: opacity 300ms cubic-bezier(0.16, 1, 0.3, 1), visibility 300ms ease;
           }
           html.promec-preloader-done,
           html.promec-preloader-done body {
@@ -166,11 +164,11 @@ export default function RootLayout({
                   document.documentElement.classList.add('promec-preloader-done');
                 }
                 if(document.readyState==='interactive'||document.readyState==='complete'){
-                  setTimeout(dismiss,900);
+                  setTimeout(dismiss,400);
                 }else{
-                  document.addEventListener('DOMContentLoaded',function(){setTimeout(dismiss,900);},{once:true});
+                  document.addEventListener('DOMContentLoaded',function(){setTimeout(dismiss,400);},{once:true});
                 }
-                setTimeout(dismiss,2200);
+                setTimeout(dismiss,1400);
               })();
             `,
           }}

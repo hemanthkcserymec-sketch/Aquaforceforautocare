@@ -51,17 +51,7 @@ function ThankYouContent() {
   useEffect(() => {
     const numericAmount = Number(amount) || 37999;
 
-    // Trigger Meta Pixel Purchase Conversion Event
-    if (typeof window !== "undefined" && (window as any).fbq) {
-      (window as any).fbq("track", "Purchase", {
-        value: numericAmount,
-        currency: "INR",
-        content_name: "AQUAFORCE 1400 PSI TECH Cordless Washer",
-        content_type: "product",
-      });
-    }
-
-    // Trigger Google Analytics 4 (GA4) Purchase Event
+    // Trigger deduplicated Meta Pixel + GA4 + GTM Purchase Event
     trackPurchase({
       orderId: orderId || paymentId || `ORD_${Date.now()}`,
       value: numericAmount,
@@ -92,6 +82,7 @@ function ThankYouContent() {
             sizes="(max-width: 640px) 150px, 180px"
             className="object-contain object-center"
             priority
+            unoptimized
           />
         </a>
       </header>
@@ -210,6 +201,7 @@ function ThankYouContent() {
                   alt="Express Delivery Truck"
                   width={28}
                   height={28}
+                  unoptimized
                   className="shrink-0 w-7 h-7 object-contain"
                 />
                 Delhivery Express {waybill ? `(#${waybill})` : "(2-4 Days)"}

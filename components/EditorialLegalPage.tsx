@@ -119,12 +119,13 @@ export default function EditorialLegalPage({
             aria-label="PROMEC Tools Home"
           >
             <Image
-              src="/aquaforceforgigworkers/images/promec-logo.svg"
+              src="/aquaforceforautocare/images/promec-logo.svg"
               alt="PROMEC"
               fill
               sizes="(max-width: 640px) 130px, 160px"
               className="object-contain object-left"
               priority
+              unoptimized
             />
           </a>
         </div>
