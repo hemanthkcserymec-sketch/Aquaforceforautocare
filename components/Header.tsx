@@ -23,7 +23,6 @@ import {
 const NAV_LINKS = [
   { label: "Home", href: "https://www.promectools.in/" },
   { label: "Features", href: "#features" },
-  { label: "How It Works", href: "#how-it-works" },
 ];
 
 const CATEGORY_ITEMS = [

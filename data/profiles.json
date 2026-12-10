@@ -1,1 +1,70 @@
-[]
+[
+  {
+    "phone": "7204948579",
+    "fullName": "Hemanth",
+    "email": "hemanthk.cse.rymec@gmail.com",
+    "shippingAddress": "BTM Laout",
+    "city": "Bengaluru",
+    "state": "Karnataka",
+    "pincode": "560029",
+    "altPhone": "+91 7204948579",
+    "gstNumber": "",
+    "customerType": "retail",
+    "companyName": "",
+    "savedAddresses": [
+      {
+        "id": "addr-default",
+        "label": "Home",
+        "fullName": "Hemanth",
+        "phone": "+91 7204948579",
+        "addressLine1": "BTM Laout",
+        "addressLine2": "",
+        "city": "Bengaluru",
+        "state": "Karnataka",
+        "pincode": "560029",
+        "isDefault": true
+      },
+      {
+        "id": "addr-mxfrvgzn-cqnp",
+        "label": "Work",
+        "fullName": "Hemanth",
+        "phone": "+91 7204948579",
+        "addressLine1": "BTM, Layout",
+        "addressLine2": "1st Stage",
+        "city": "Bangalore South",
+        "state": "Karnataka",
+        "pincode": "560029",
+        "isDefault": false
+      }
+    ],
+    "updatedAt": "2026-12-09T06:54:22.061Z"
+  },
+  {
+    "phone": "7013036462",
+    "fullName": "Hemanth",
+    "email": "hemanthk.cse.rymec@gmail.com",
+    "shippingAddress": "1163, 8th cross, 13th Main Rd, BTM 1st Stage, Bengaluru, Karnataka 560029",
+    "city": "Bangalore",
+    "state": "Karnataka",
+    "pincode": "560029",
+    "altPhone": "N/A",
+    "gstNumber": "N/A",
+    "customerType": "retail",
+    "companyName": "",
+    "savedAddresses": [
+      {
+        "id": "addr-default",
+        "label": "Home",
+        "fullName": "Hemanth",
+        "phone": "N/A",
+        "addressLine1": "1163, 8th cross, 13th Main Rd, BTM 1st Stage, Bengaluru, Karnataka 560029",
+        "addressLine2": "",
+        "city": "Bangalore",
+        "state": "Karnataka",
+        "pincode": "560029",
+        "isDefault": true
+      }
+    ],
+    "updatedAt": "2026-12-09T06:49:44.532Z"
+  }
+]
