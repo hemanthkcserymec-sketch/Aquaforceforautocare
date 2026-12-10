@@ -12,6 +12,7 @@ import FourSteps from "@/components/FourSteps";
 import UseCase from "@/components/UseCase";
 import ComparisonTable from "@/components/ComparisonTable";
 import CompactModules from "@/components/CompactModules";
+import CustomerReviewsUnboxings from "@/components/CustomerReviewsUnboxings";
 import Testimonials from "@/components/Testimonials";
 import CTABanner from "@/components/CTABanner";
 import Footer from "@/components/Footer";
@@ -42,6 +43,7 @@ export default function Home() {
         <UseCase />
         <ComparisonTable />
         <CompactModules />
+        <CustomerReviewsUnboxings />
         <Testimonials />
         <CTABanner />
       </div>
