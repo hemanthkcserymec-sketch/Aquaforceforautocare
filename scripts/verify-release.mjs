@@ -182,7 +182,7 @@ async function checkApiValidation(baseUrl, routePath, body, expectedStatuses = [
   }
 }
 
-async function waitForServer(url, timeoutMs = 20000) {
+async function waitForServer(url, timeoutMs = 45000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     try {
@@ -274,11 +274,10 @@ async function main() {
   } else if (shouldStartServer) {
     const port = 3098;
     const baseUrl = `http://127.0.0.1:${port}`;
-    const npxCmd = process.platform === "win32" ? "npx.cmd" : "npx";
-    const child = spawn(npxCmd, ["next", "start", "-p", String(port)], {
+    const nextBin = path.join(ROOT, "node_modules", "next", "dist", "bin", "next");
+    const child = spawn(process.execPath, [nextBin, "start", "-p", String(port)], {
       cwd: ROOT,
       stdio: "ignore",
-      shell: process.platform === "win32",
     });
 
     try {

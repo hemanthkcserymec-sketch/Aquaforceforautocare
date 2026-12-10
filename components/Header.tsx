@@ -323,15 +323,15 @@ export default function Header() {
             onClick={handleAccountClick}
             title="My Account"
             aria-label="My Account"
-            className="flex items-center justify-center w-[38px] h-[38px] sm:w-[40px] sm:h-[40px] rounded-full bg-white/12 hover:bg-white/20 border-[1.5px] border-[#38bdf8]/85 hover:border-[#38bdf8] shadow-[0_0_0_3px_rgba(56,189,248,0.2)] transition-all hover:scale-105 active:scale-95 cursor-pointer group p-1 shrink-0"
+            className="flex items-center justify-center w-[36px] h-[36px] sm:w-[38px] sm:h-[38px] rounded-full overflow-hidden transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0 shadow-sm"
           >
             <div className="relative w-full h-full">
               <Image
                 src="/aquaforceforautocare/images/user-3d-avatar.png"
                 alt="My Account"
                 fill
-                sizes="40px"
-                className="object-contain drop-shadow transition-transform group-hover:scale-105"
+                sizes="38px"
+                className="object-cover"
               />
             </div>
           </button>
@@ -368,25 +368,6 @@ export default function Header() {
                 mobileNavbarCategoriesOpen ? "rotate-180" : "text-white/70"
               }`}
             />
-          </button>
-
-          {/* Mobile My Account Avatar Button */}
-          <button
-            type="button"
-            onClick={handleAccountClick}
-            title="My Account"
-            aria-label="My Account"
-            className="flex items-center justify-center w-[34px] h-[34px] rounded-full bg-white/12 hover:bg-white/20 border-[1.5px] border-[#38bdf8]/85 shadow-[0_0_0_2.5px_rgba(56,189,248,0.2)] transition-all active:scale-95 cursor-pointer p-[3.5px] shrink-0"
-          >
-            <div className="relative w-full h-full">
-              <Image
-                src="/aquaforceforautocare/images/user-3d-avatar.png"
-                alt="My Account"
-                fill
-                sizes="34px"
-                className="object-contain"
-              />
-            </div>
           </button>
 
           {/* Mobile Menu Toggle Button */}
