@@ -66,7 +66,7 @@ function AccountContent() {
   const [activeTab, setActiveTab] = useState<AccountTab>(() =>
     mapQueryTab(queryTab)
   );
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(() => !queryTab && !queryOrderId);
 
   const [orders, setOrders] = useState<PromecOrder[]>([]);
   const [disputes, setDisputes] = useState<PromecDispute[]>([]);
@@ -96,6 +96,7 @@ function AccountContent() {
   useEffect(() => {
     if (queryTab) {
       setActiveTab(mapQueryTab(queryTab));
+      setMobileMenuOpen(false);
     }
   }, [queryTab]);
 
@@ -294,6 +295,7 @@ function AccountContent() {
     if (found) {
       setSelectedOrder(found);
       setActiveTab("order_detail");
+      setMobileMenuOpen(false);
       router.replace("/account", { scroll: false });
     }
   }, [queryOrderId, orders, router]);
@@ -309,6 +311,7 @@ function AccountContent() {
     };
     setJustLoggedOut(false);
     setUser(cleanUser);
+    setMobileMenuOpen(!queryTab && !queryOrderId);
     localStorage.setItem("aquaforce_user", JSON.stringify(cleanUser));
     localStorage.setItem("promec_verified_user", JSON.stringify(cleanUser));
     fetchCustomerData(userData.phone);

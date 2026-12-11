@@ -174,7 +174,7 @@ export default function AccountShell({
       </header>
 
       {/* Mobile Full Account Menu View (Figma Mobile Menu) */}
-      {mobileMenuOpen ? (
+      {mobileMenuOpen && (
         <div className="md:hidden flex-1 px-[16px] pt-[24px] pb-[28px] bg-[#f5f7fa] flex flex-col gap-[20px]">
           {/* Centered User Avatar + Name + Phone */}
           <div className="flex flex-col items-center text-center">
@@ -246,9 +246,14 @@ export default function AccountShell({
             </button>
           </div>
         </div>
-      ) : (
-        /* Main Desktop + Mobile Body */
-        <div className="flex-1 w-full max-w-[1360px] mx-auto px-[16px] md:px-[32px] pt-[16px] pb-[28px] md:py-[24px] flex flex-col md:flex-row items-start gap-[24px]">
+      )}
+
+      {/* Main Desktop + Mobile Body */}
+      <div
+        className={`${
+          mobileMenuOpen ? "hidden md:flex" : "flex"
+        } flex-1 w-full max-w-[1360px] mx-auto px-[16px] md:px-[32px] pt-[16px] pb-[28px] md:py-[24px] flex-col md:flex-row items-start gap-[24px]`}
+      >
           {/* Desktop Left Sidebar */}
           <aside
             data-account-sidebar
@@ -346,17 +351,11 @@ export default function AccountShell({
 
           {/* Main Right Content */}
           <main className="w-full min-w-0 flex-1">
-            {activeTab !== "dashboard" && activeTab !== "order_detail" && (
+            {activeTab !== "order_detail" && (
               <div className="md:hidden mb-[4px]">
                 <button
                   type="button"
-                  onClick={() => {
-                    if (hasOrders) {
-                      onSelectTab("dashboard");
-                    } else {
-                      onToggleMobileMenu(true);
-                    }
-                  }}
+                  onClick={() => onToggleMobileMenu(true)}
                   className="inline-flex items-center min-h-[36px] font-open-sans font-bold text-[14px] text-[#0066cc] cursor-pointer"
                 >
                   ‹  Back
@@ -366,10 +365,9 @@ export default function AccountShell({
             {children}
           </main>
         </div>
-      )}
 
       {/* Optional Footer shown on Order Detail pages per Figma 02A..02D */}
-      {showFooter && !mobileMenuOpen && (
+      {showFooter && (
         <footer className="hidden md:block w-full bg-white border-t border-[#e2e8f0] mt-auto">
           <div className="max-w-[1360px] mx-auto px-[32px] py-[20px] flex items-center justify-between text-[11px] font-montserrat font-bold tracking-[0.5px] uppercase text-[#64748b]">
             <span>© 2026 PROMEC INDIA • AMEC MOBILITY PRIVATE LIMITED</span>
