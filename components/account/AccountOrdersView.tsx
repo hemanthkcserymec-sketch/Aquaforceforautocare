@@ -515,7 +515,7 @@ export default function AccountOrdersView({
                           </button>
                           <button
                             type="button"
-                            onClick={() => setInlineConfirmOrderId(order.id)}
+                            onClick={() => onCancelOrderDesktop(order)}
                             className="md:hidden bg-white border border-[#e2e8f0] text-[#0f172a] rounded-[8px] min-h-[40px] font-open-sans font-bold text-[13px] cursor-pointer"
                           >
                             Cancel order

@@ -440,7 +440,6 @@ function AccountContent() {
     if (selectedOrder?.id === updatedOrder.id) {
       setSelectedOrder(updatedOrder);
     }
-    setCancellingOrder(null);
     if (user?.phone) fetchCustomerData(user.phone);
   };
 
