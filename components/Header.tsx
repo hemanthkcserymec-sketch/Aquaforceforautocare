@@ -411,7 +411,7 @@ export default function Header() {
               ))}
 
               {/* Mobile Categories Accordion */}
-              <div className="border-t border-b border-white/10 py-1.5 my-0.5">
+              <div>
                 <button
                   type="button"
                   onClick={() => setMobileCategoriesOpen((v) => !v)}
@@ -487,7 +487,7 @@ export default function Header() {
                   setOpen(false);
                   handleAccountClick(e);
                 }}
-                className="w-full flex items-center justify-between text-[16px] font-semibold text-[#38bdf8] hover:text-white py-2.5 px-3 rounded-lg hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer text-left"
+                className="w-full flex items-center justify-between text-[16px] font-semibold text-white/90 hover:text-white py-2.5 px-3 rounded-lg hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer text-left"
               >
                 <div className="flex items-center gap-2.5">
                   <div className="relative w-6 h-6 shrink-0">
@@ -498,7 +498,7 @@ export default function Header() {
                       className="object-contain"
                     />
                   </div>
-                  <span>My Account & Orders</span>
+                  <span>My Account</span>
                 </div>
                 <ArrowRight size={16} className="text-white/40" />
               </button>
@@ -529,8 +529,7 @@ export default function Header() {
               scrolled ? "top-[70px] sm:top-[76px]" : "top-[72px] sm:top-[86px]"
             }`}
           >
-            <div className="text-[10px] font-bold text-white/50 uppercase tracking-wider px-2 pb-2 font-montserrat border-b border-white/10 mb-1.5 flex items-center justify-between">
-              <span>Categories</span>
+            <div className="flex items-center justify-end px-1 pb-1">
               <button
                 type="button"
                 onClick={() => setMobileNavbarCategoriesOpen(false)}

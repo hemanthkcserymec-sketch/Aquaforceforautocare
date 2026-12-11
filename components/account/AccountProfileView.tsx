@@ -389,41 +389,32 @@ export default function AccountProfileView({
             {savedAddresses.map((addr) => (
               <div
                 key={addr.id}
-                className="border border-[#e2e8f0] rounded-[12px] p-[14px] md:p-[16px] flex flex-col gap-[10px] bg-[#fcfdff]"
+                className="border border-[#e2e8f0] rounded-[12px] p-[14px] md:p-[16px] flex flex-col gap-[6px] bg-white"
               >
-                <div className="flex items-center justify-between gap-[10px] flex-wrap">
-                  <div className="flex items-center gap-[8px]">
-                    <span className="bg-[#f1f5f9] px-[8px] py-[4px] rounded-[6px] font-open-sans font-bold text-[11px] text-[#334155]">
+                <div className="flex items-center justify-between gap-[10px]">
+                  <div className="flex items-center gap-[10px] flex-wrap">
+                    <span className="font-montserrat font-bold text-[15px] md:text-[16px] text-[#0f172a]">
                       {addr.label}
                     </span>
-                    {addr.isDefault ? (
-                      <span className="bg-[#eff6ff] px-[8px] py-[4px] rounded-[6px] font-open-sans font-bold text-[11px] text-[#1e40af]">
+                    {addr.isDefault && (
+                      <span className="bg-[#dbeafe] px-[10px] py-[3px] rounded-[6px] font-open-sans font-bold text-[11px] leading-[16px] text-[#1d4ed8]">
                         Default address
                       </span>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={() => handleSetDefaultAddress(addr.id)}
-                        className="font-open-sans font-bold text-[11px] text-[#0066cc] hover:underline cursor-pointer disabled:opacity-50"
-                      >
-                        Set as default
-                      </button>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-[8px]">
+                  <div className="flex items-center gap-[8px] shrink-0">
                     <button
                       type="button"
                       onClick={() => openEditAddress(addr)}
-                      className="bg-white border border-[#e2e8f0] hover:border-[#0066cc] rounded-[8px] px-[10px] py-[6px] flex items-center gap-[6px] font-open-sans font-bold text-[12px] text-[#0066cc] cursor-pointer transition-colors"
+                      aria-label={`Edit ${addr.label} address`}
+                      className="size-[34px] bg-white border border-[#e2e8f0] hover:border-[#0066cc] rounded-[8px] flex items-center justify-center text-[#0066cc] cursor-pointer transition-colors"
                     >
                       <img
                         src={`${ACCOUNT_ASSET_PREFIX}/6142c.svg`}
                         alt=""
-                        className="size-[13px] block shrink-0"
+                        className="size-[14px] block shrink-0"
                       />
-                      <span>Edit</span>
                     </button>
 
                     {savedAddresses.length > 1 && (
@@ -432,35 +423,48 @@ export default function AccountProfileView({
                         disabled={saving}
                         onClick={() => handleDeleteAddress(addr.id)}
                         aria-label={`Remove ${addr.label} address`}
-                        className="bg-white border border-[#e2e8f0] hover:border-rose-300 rounded-[8px] p-[7px] text-[#64748b] hover:text-[#e11d48] cursor-pointer transition-colors disabled:opacity-50"
+                        className="size-[34px] bg-white border border-[#e2e8f0] hover:border-rose-300 hover:bg-rose-50/40 rounded-[8px] flex items-center justify-center text-[#dc2626] cursor-pointer transition-colors disabled:opacity-50"
                       >
-                        <Trash2 className="size-[14px]" />
+                        <Trash2 className="size-[15px]" />
                       </button>
                     )}
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-[3px] text-[14px] text-[#0f172a]">
-                  <p className="font-bold">
-                    {addr.fullName}
+                <div className="flex flex-col gap-[2px] text-[13px] md:text-[14px] pt-[2px]">
+                  <p className="leading-[20px]">
+                    <span className="font-bold text-[#0f172a]">
+                      {addr.fullName}
+                    </span>
                     {addr.phone && addr.phone.trim().toLowerCase() !== "n/a" ? (
-                      <span className="font-normal text-[13px] text-[#526176] ml-[8px]">
-                        · {addr.phone}
+                      <span className="font-normal text-[#64748b] ml-[8px]">
+                        {addr.phone}
                       </span>
                     ) : null}
                   </p>
-                  <p className="text-[#475569] leading-[22px]">
+                  <p className="text-[#64748b] leading-[20px]">
                     {[addr.addressLine1, addr.addressLine2]
                       .filter(Boolean)
                       .join(", ")}
                   </p>
                   {(addr.city || addr.state || addr.pincode) && (
-                    <p className="text-[#475569]">
+                    <p className="text-[#64748b] leading-[20px]">
                       {[addr.city, addr.state].filter(Boolean).join(", ")}
-                      {addr.pincode ? ` - ${addr.pincode}` : ""}
+                      {addr.pincode ? ` \u2013 ${addr.pincode}` : ""}
                     </p>
                   )}
                 </div>
+
+                {!addr.isDefault && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => handleSetDefaultAddress(addr.id)}
+                    className="mt-[8px] w-full bg-white border border-[#e2e8f0] hover:border-[#0066cc] hover:bg-[#f8fbff] rounded-[8px] min-h-[38px] font-open-sans font-bold text-[12px] text-[#0066cc] cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    Select as default
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -484,7 +488,7 @@ export default function AccountProfileView({
       <button
         type="button"
         onClick={openAddAddress}
-        className="md:hidden w-full bg-[#0066cc] text-white rounded-[10px] min-h-[44px] font-open-sans font-bold text-[14px] cursor-pointer"
+        className="md:hidden w-full bg-[#0068c9] hover:bg-[#0057ab] text-white rounded-[10px] min-h-[46px] font-open-sans font-bold text-[14px] cursor-pointer transition-colors"
       >
         + Add address
       </button>

@@ -32,41 +32,33 @@ interface AccountOrdersViewProps {
   onOpenAddOrderId: () => void;
 }
 
-function EmptyBoxSvg() {
+export function EmptyBoxSvg({
+  className = "w-[88px] h-[83px] mx-auto",
+}: {
+  className?: string;
+}) {
   return (
     <svg
-      viewBox="0 0 110 98"
+      width="88"
+      height="83"
+      viewBox="0 0 88 83"
       fill="none"
-      className="w-[88px] h-[78px] md:w-[110px] md:h-[98px] mx-auto"
+      className={className}
       aria-hidden="true"
     >
+      <path d="M15.2 36L44 45.6V82.8L15.2 66.8V36Z" fill="#D7E0E8" />
+      <path d="M44 45.6L72.8 36V66.8L44 82.8V45.6Z" fill="#C2CEDA" />
       <path
-        d="M19 32L55 15L91 32V74L55 91L19 74V32Z"
-        fill="#EFF6FF"
-        stroke="#93C5FD"
-        strokeWidth="2"
-        strokeLinejoin="round"
+        d="M15.2 36.0001L44 27.6001L73.2 36.0001L44 45.6001L15.2 36.0001Z"
+        fill="#94A4B5"
       />
       <path
-        d="M19 32L55 49L91 32"
-        stroke="#60A5FA"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-      <path d="M55 49V91" stroke="#60A5FA" strokeWidth="2" strokeLinejoin="round" />
-      <path
-        d="M19 32L8 21L44 6L55 15"
-        fill="#DBEAFE"
-        stroke="#93C5FD"
-        strokeWidth="2"
-        strokeLinejoin="round"
+        d="M15.1999 36L43.9999 45.6L34.3999 60L6.3999 48.6857L15.1999 36Z"
+        fill="#C4D0DB"
       />
       <path
-        d="M91 32L102 21L66 6L55 15"
-        fill="#DBEAFE"
-        stroke="#93C5FD"
-        strokeWidth="2"
-        strokeLinejoin="round"
+        d="M44 45.6L73.2 36L81.6 48.6857L53.6 60L44 45.6Z"
+        fill="#D9E3EB"
       />
     </svg>
   );

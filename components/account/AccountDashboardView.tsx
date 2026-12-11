@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import type { PromecOrder } from "@/lib/orderStore";
 import type { PromecDispute } from "@/lib/disputeStore";
+import { EmptyBoxSvg } from "@/components/account/AccountOrdersView";
 import {
   ACCOUNT_ASSET_PREFIX,
   AccountTab,
@@ -219,7 +220,8 @@ export default function AccountDashboardView({
 
         {/* Desktop 4-col Table + Mobile Compact List */}
         {filteredRecentOrders.length === 0 ? (
-          <div className="py-8 text-center border-t border-[#e2e8f0]">
+          <div className="py-8 text-center border-t border-[#e2e8f0] flex flex-col items-center gap-3">
+            <EmptyBoxSvg className="w-[64px] h-[60px] mx-auto" />
             <p className="text-[13px] text-[#526176] font-open-sans">
               {orders.length === 0
                 ? "No orders placed under this account yet."
