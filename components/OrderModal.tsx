@@ -990,8 +990,6 @@ const PRODUCT_DATA = {
         "/aquaforceforautocare/images/products/yellow/7.webp",
         "/aquaforceforautocare/images/products/yellow/8.webp",
         "/aquaforceforautocare/images/products/yellow/9.webp",
-        "/aquaforceforautocare/images/products/yellow/10.webp",
-        "/aquaforceforautocare/images/products/yellow/11.webp",
       ],
     },
     {
@@ -1007,9 +1005,7 @@ const PRODUCT_DATA = {
         "/aquaforceforautocare/images/products/blue/8.webp",
         "/aquaforceforautocare/images/products/blue/6.webp",
         "/aquaforceforautocare/images/products/blue/7.webp",
-        "/aquaforceforautocare/images/products/blue/10.webp",
         "/aquaforceforautocare/images/products/blue/5.webp",
-        "/aquaforceforautocare/images/products/blue/11.webp",
       ],
     },
   ],
@@ -6928,7 +6924,7 @@ interface CheckoutSubmitOptions {
                       alt={`${PRODUCT_DATA.name} ${currentColor.name} view ${activeImageIndex + 1}`}
                       fill
                       priority
-                      quality={100}
+                      quality={82}
                       sizes="(max-width: 768px) 100vw, 500px"
                       className={`object-contain p-2 transition-all duration-300 ${
                         !currentColor.inStock ? "opacity-75 grayscale-[20%]" : ""

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { mediaUrl } from "@/lib/media";
 import "./CustomerReviewsUnboxings.css";
 
 interface CustomerVideoItem {
@@ -90,20 +91,29 @@ export default function CustomerReviewsUnboxings() {
   const isDownRef = useRef(false);
   const isDraggingHorizRef = useRef(false);
   const autoScrollPosRef = useRef(0);
+  const cachedHalfWidthRef = useRef(0);
   const arrowResumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     activeModalRef.current = Boolean(activeVideo);
   }, [activeVideo]);
 
-  const getHalfWidth = useCallback(() => {
+  const measureHalfWidth = useCallback(() => {
     const mask = maskRef.current;
     if (!mask) return 0;
     const cards = mask.querySelectorAll<HTMLElement>(".promec-reel-card");
     const halfCount = Math.floor(cards.length / 2);
-    if (halfCount <= 0 || !cards[0] || !cards[halfCount]) return 0;
-    return cards[halfCount].offsetLeft - cards[0].offsetLeft;
+    if (halfCount <= 0 || !cards[0] || !cards[halfCount]) {
+      cachedHalfWidthRef.current = 0;
+      return 0;
+    }
+    cachedHalfWidthRef.current = cards[halfCount].offsetLeft - cards[0].offsetLeft;
+    return cachedHalfWidthRef.current;
   }, []);
+
+  const getHalfWidth = useCallback(() => {
+    return cachedHalfWidthRef.current > 0 ? cachedHalfWidthRef.current : measureHalfWidth();
+  }, [measureHalfWidth]);
 
   const wrapScrollLeft = useCallback(() => {
     const mask = maskRef.current;
@@ -131,7 +141,7 @@ export default function CustomerReviewsUnboxings() {
 
     const maskRect = mask.getBoundingClientRect();
     let playingCount = 0;
-    const maxPlaying = 3;
+    const maxPlaying = window.innerWidth <= 768 ? 1 : 2;
 
     videos.forEach((vid) => {
       if (!vid.getAttribute("src")) return;
@@ -248,13 +258,22 @@ export default function CustomerReviewsUnboxings() {
 
     observer.observe(section);
 
+    let resizeObs: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObs = new ResizeObserver(() => {
+        measureHalfWidth();
+      });
+      resizeObs.observe(mask);
+    }
+
     return () => {
       observer.disconnect();
+      resizeObs?.disconnect();
       stopTicker();
       if (visibilityTimer) clearInterval(visibilityTimer);
       if (arrowResumeTimerRef.current) clearTimeout(arrowResumeTimerRef.current);
     };
-  }, [getHalfWidth, updateVisibleVideos, wrapScrollLeft]);
+  }, [getHalfWidth, measureHalfWidth, updateVisibleVideos, wrapScrollLeft]);
 
   // Lightbox modal lifecycle & Escape close
   useEffect(() => {
@@ -439,8 +458,8 @@ export default function CustomerReviewsUnboxings() {
           muted
           playsInline
           preload="none"
-          src={isClone ? undefined : item.previewSrc}
-          poster={item.posterSrc}
+          src={isClone ? undefined : mediaUrl(item.previewSrc)}
+          poster={mediaUrl(item.posterSrc)}
           onTimeUpdate={(e) => {
             const vid = e.currentTarget;
             if (vid.currentTime >= 5) {
@@ -593,8 +612,8 @@ export default function CustomerReviewsUnboxings() {
               <video
                 ref={modalVideoRef}
                 className="promec-reel-modal__video"
-                src={activeVideo.fullSrc}
-                poster={activeVideo.posterSrc}
+                src={mediaUrl(activeVideo.fullSrc)}
+                poster={mediaUrl(activeVideo.posterSrc)}
                 playsInline
                 loop
                 onClick={(e) => {
