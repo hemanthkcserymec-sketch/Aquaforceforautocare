@@ -58,7 +58,9 @@ export function resolveAccountReturnUrl(): string {
         refUrl.pathname === "/account" ||
         refUrl.pathname.startsWith("/account/") ||
         refUrl.pathname === "/aquaforceforautocare/account" ||
-        refUrl.pathname.startsWith("/aquaforceforautocare/account/");
+        refUrl.pathname.startsWith("/aquaforceforautocare/account/") ||
+        refUrl.pathname === "/aquaforceforgigworkers/account" ||
+        refUrl.pathname.startsWith("/aquaforceforgigworkers/account/");
       const isAllowedHost =
         refUrl.hostname.includes("promectools.in") ||
         refUrl.hostname.includes("vercel.app") ||
@@ -68,8 +70,8 @@ export function resolveAccountReturnUrl(): string {
       if (!isAccountPath && isAllowedHost) {
         const target =
           refUrl.origin === window.location.origin
-            ? `${refUrl.pathname}${refUrl.search}${refUrl.hash}` || "/"
-            : refUrl.href;
+            ? `${refUrl.pathname}${refUrl.search}` || "/"
+            : `${refUrl.origin}${refUrl.pathname}${refUrl.search}`;
         sessionStorage.setItem(ACCOUNT_RETURN_STORAGE_KEY, target);
         return target;
       }

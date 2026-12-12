@@ -84,6 +84,15 @@ export default function AccountShell({
     window.location.href = resolveAccountReturnUrl();
   };
 
+  const handleMobileHeaderBack = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!mobileMenuOpen) {
+      e.preventDefault();
+      onToggleMobileMenu(true);
+      return;
+    }
+    handleBackToOrigin(e);
+  };
+
   const isSidebarActive = (itemId: string) => {
     if (itemId === "orders" && activeTab === "order_detail") return true;
     return activeTab === itemId;
@@ -143,8 +152,9 @@ export default function AccountShell({
       <header className="md:hidden sticky top-0 z-30 h-[56px] w-full bg-white border-b border-[#e2e8f0] px-[16px] flex items-center justify-between">
         <a
           href={returnHref}
-          onClick={handleBackToOrigin}
-          className="flex items-center gap-[12px] cursor-pointer"
+          onClick={handleMobileHeaderBack}
+          aria-label={mobileMenuOpen ? "Back to home" : "Back to My Account menu"}
+          className="flex items-center gap-[12px] min-h-[44px] pr-2 cursor-pointer"
         >
           <div className="flex size-[36px] shrink-0 items-center justify-center rounded-full border-[0.8px] border-[rgba(226,232,240,0.9)] bg-white">
             <div className="pr-[2px]">
@@ -351,17 +361,6 @@ export default function AccountShell({
 
           {/* Main Right Content */}
           <main className="w-full min-w-0 flex-1">
-            {activeTab !== "order_detail" && (
-              <div className="md:hidden mb-[4px]">
-                <button
-                  type="button"
-                  onClick={() => onToggleMobileMenu(true)}
-                  className="inline-flex items-center min-h-[36px] font-open-sans font-bold text-[14px] text-[#0066cc] cursor-pointer"
-                >
-                  ‹  Back
-                </button>
-              </div>
-            )}
             {children}
           </main>
         </div>

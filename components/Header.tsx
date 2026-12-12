@@ -489,17 +489,7 @@ export default function Header() {
                 }}
                 className="w-full flex items-center justify-between text-[16px] font-semibold text-white/90 hover:text-white py-2.5 px-3 rounded-lg hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer text-left"
               >
-                <div className="flex items-center gap-2.5">
-                  <div className="relative w-6 h-6 shrink-0">
-                    <Image
-                      src="/aquaforceforautocare/images/user-3d-avatar.png"
-                      alt="My Account"
-                      fill
-                      className="object-contain"
-                    />
-                  </div>
-                  <span>My Account</span>
-                </div>
+                <span>My Account</span>
                 <ArrowRight size={16} className="text-white/40" />
               </button>
               <button
