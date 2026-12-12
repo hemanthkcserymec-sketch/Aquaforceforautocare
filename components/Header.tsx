@@ -490,7 +490,6 @@ export default function Header() {
                 className="w-full flex items-center justify-between text-[16px] font-semibold text-white/90 hover:text-white py-2.5 px-3 rounded-lg hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer text-left"
               >
                 <span>My Account</span>
-                <ArrowRight size={16} className="text-white/40" />
               </button>
               <button
                 onClick={() => {

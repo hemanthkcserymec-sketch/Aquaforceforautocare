@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Home } from "lucide-react";
 import {
   ACCOUNT_ASSET_PREFIX,
   AccountTab,
@@ -148,7 +148,7 @@ export default function AccountShell({
         )}
       </header>
 
-      {/* Mobile White Top Header + Hamburger (=) matching Figma */}
+      {/* Mobile White Top Header + Home button */}
       <header className="md:hidden sticky top-0 z-30 h-[56px] w-full bg-white border-b border-[#e2e8f0] px-[16px] flex items-center justify-between">
         <a
           href={returnHref}
@@ -170,17 +170,14 @@ export default function AccountShell({
           </span>
         </a>
 
-        <button
-          type="button"
-          onClick={() => onToggleMobileMenu(!mobileMenuOpen)}
-          aria-label={mobileMenuOpen ? "Close account menu" : "Open account menu"}
-          className="flex items-center justify-center size-[40px] cursor-pointer"
+        <a
+          href={returnHref}
+          onClick={handleBackToOrigin}
+          aria-label="Go to home"
+          className="flex size-[36px] shrink-0 items-center justify-center rounded-full border-[0.8px] border-[rgba(226,232,240,0.9)] bg-white hover:border-slate-300 transition-colors cursor-pointer"
         >
-          <div className="flex flex-col items-center justify-center gap-[5px] w-[22px]">
-            <span className="w-full h-[1.6px] bg-[#0f1729] block rounded-full" />
-            <span className="w-full h-[1.6px] bg-[#0f1729] block rounded-full" />
-          </div>
-        </button>
+          <Home className="size-[18px] text-[#0f1729]" strokeWidth={2} />
+        </a>
       </header>
 
       {/* Mobile Full Account Menu View (Figma Mobile Menu) */}
