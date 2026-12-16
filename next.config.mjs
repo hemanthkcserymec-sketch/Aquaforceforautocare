@@ -152,19 +152,27 @@ const nextConfig = {
     const immutableCache = [
       { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
     ];
+    const imageRevalidateCache = [
+      { key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" },
+    ];
     return [
-      { source: "/images/:path*", headers: immutableCache },
+      { source: "/images/:path*", headers: imageRevalidateCache },
       { source: "/customer-videos/:path*", headers: immutableCache },
       { source: "/:file*.mp4", headers: immutableCache },
-      { source: "/:file*.webp", headers: immutableCache },
+      { source: "/:file*.webp", headers: imageRevalidateCache },
       { source: "/:file*.svg", headers: immutableCache },
     ];
   },
   images: {
     formats: ["image/avif", "image/webp"],
     dangerouslyAllowSVG: true,
-    minimumCacheTTL: 31536000,
+    minimumCacheTTL: 3600,
     qualities: [75, 80, 82, 85, 90, 100],
+    localPatterns: [
+      {
+        pathname: "/**",
+      },
+    ],
     remotePatterns: [
       { protocol: "https", hostname: "images.unsplash.com" },
     ],
