@@ -7,13 +7,15 @@ interface EmiCalculatorModalProps {
   isOpen: boolean;
   onClose: () => void;
   price: number;
+  mrp?: number;
   onSelectEmiOption?: (method: string) => void;
 }
 
 export default function EmiCalculatorModal({
   isOpen,
   onClose,
-  price = 37999,
+  price = 43993,
+  mrp,
   onSelectEmiOption,
 }: EmiCalculatorModalProps) {
   const [activeTab, setActiveTab] = useState<"snapmint" | "credit" | "bajaj" | "debit">("snapmint");
@@ -78,7 +80,7 @@ export default function EmiCalculatorModal({
                   ₹{price.toLocaleString("en-IN")}
                 </span>
                 <span className="text-blue-300 line-through text-xs sm:text-sm">
-                  ₹{(price + 13351).toLocaleString("en-IN")}
+                  ₹{(mrp ?? price + 15457).toLocaleString("en-IN")}
                 </span>
               </div>
             </div>

@@ -108,13 +108,13 @@ export async function POST(req: Request) {
     console.warn("[calculate-fees] Fee calculation note:", err?.message || err);
     // Graceful fallback to 0 fees
     return NextResponse.json({
-      input: { fee: 0, tax: 0, amount: 3799900 },
+      input: { fee: 0, tax: 0, amount: 4399300 },
       display: {
-        originalAmount: 37999,
+        originalAmount: 43993,
         fees: 0,
         razorpay_fee: 0,
         tax: 0,
-        amount: 37999,
+        amount: 43993,
         currency: "INR",
       },
       feeRequired: false,

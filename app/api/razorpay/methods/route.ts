@@ -17,7 +17,7 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const priceParam = searchParams.get("price");
     const refreshParam = searchParams.get("refresh");
-    const totalPrice = priceParam ? Math.max(1, parseInt(priceParam, 10)) : 37999;
+    const totalPrice = priceParam ? Math.max(1, parseInt(priceParam, 10)) : 43993;
     const forceRefresh = refreshParam === "true" || refreshParam === "1";
 
     // 1. Fetch live raw data directly from Razorpay APIs (Offers & Methods)

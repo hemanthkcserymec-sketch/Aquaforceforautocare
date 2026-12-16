@@ -100,7 +100,7 @@ export async function POST(req: Request) {
     }
 
     const now = new Date();
-    const formattedAmount = Number(amount || 37999).toLocaleString("en-IN");
+    const formattedAmount = Number(amount || 43993).toLocaleString("en-IN");
     const formattedOrderId = orderId || `ORD_TEST_${Date.now().toString().slice(-5)}`;
 
     const dateOnlyStr = now.toLocaleDateString("en-IN", {
@@ -124,8 +124,8 @@ export async function POST(req: Request) {
     });
 
     const isCod = paymentMethod === "10_PERCENT_COD" || Number(codBalance) > 0;
-    const resolvedAdvance = isCod ? Number(advanceAmount || Math.round(Number(amount || 37999) * 0.1)).toLocaleString("en-IN") : formattedAmount;
-    const resolvedBalance = isCod ? Number(codBalance || Math.round(Number(amount || 37999) * 0.9)).toLocaleString("en-IN") : "0";
+    const resolvedAdvance = isCod ? Number(advanceAmount || Math.round(Number(amount || 43993) * 0.1)).toLocaleString("en-IN") : formattedAmount;
+    const resolvedBalance = isCod ? Number(codBalance || Math.round(Number(amount || 43993) * 0.9)).toLocaleString("en-IN") : "0";
     const paymentStatusBadge = isCod ? "10% Advance Paid ✓" : paymentMethod === "SNAPMINT_EMI" ? "Snapmint EMI ✓" : "Paid ✓";
 
     const mapsQuery = encodeURIComponent(

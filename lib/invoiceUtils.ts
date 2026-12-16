@@ -500,7 +500,7 @@ export function convertOrderToInvoiceDetails(order: any): InvoiceDetails {
 
   const codFee = Math.round(order.pricing?.codFeeInINR || 0);
   const totalAmount =
-    Math.round(order.pricing?.finalTotalInINR || order.pricing?.subtotalInINR || 0) || 37999;
+    Math.round(order.pricing?.finalTotalInINR || order.pricing?.subtotalInINR || 0) || 43993;
   const isCod =
     order.payment?.method === "COD_ADVANCE" || Number(order.payment?.amountDueInPaise) > 0;
 
@@ -517,7 +517,16 @@ export function convertOrderToInvoiceDetails(order: any): InvoiceDetails {
             color: "Yellow",
             quantity: 1,
             unitPriceInINR: productInclusiveTarget,
-            unitMrpInINR: productInclusiveTarget === 35999 ? 47999 : 51350,
+            unitMrpInINR:
+              productInclusiveTarget === 41993
+                ? 55991
+                : productInclusiveTarget === 43993
+                ? 59450
+                : productInclusiveTarget === 35999
+                ? 47999
+                : productInclusiveTarget === 37999
+                ? 51350
+                : 59450,
             totalAmountInINR: productInclusiveTarget,
           },
         ];
@@ -543,7 +552,15 @@ export function convertOrderToInvoiceDetails(order: any): InvoiceDetails {
     const unitPriceFallback = Math.round(lineTotal / Math.max(1, item.quantity || 1));
     const inferredMrp =
       item.unitMrpInINR ||
-      (unitPriceFallback === 37999 ? 51350 : unitPriceFallback === 35999 ? 47999 : undefined);
+      (unitPriceFallback === 43993
+        ? 59450
+        : unitPriceFallback === 41993
+        ? 55991
+        : unitPriceFallback === 37999
+        ? 51350
+        : unitPriceFallback === 35999
+        ? 47999
+        : undefined);
 
     const resolvedCopy = resolveRetailItemCopy(item);
 

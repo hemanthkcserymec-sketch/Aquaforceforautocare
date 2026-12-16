@@ -58,7 +58,7 @@ export const trackPageView = (url: string) => {
 /**
  * 2. Track "Shop Now" / "Buy Now" CTA Button Clicks
  */
-export const trackClickShopNow = (buttonLocation: string = "Hero", productName: string = "AquaForce 1400", price: number = 37999) => {
+export const trackClickShopNow = (buttonLocation: string = "Hero", productName: string = "AquaForce 1400", price: number = 43993) => {
   gtag("event", "select_item", {
     item_list_name: buttonLocation,
     items: [
@@ -83,7 +83,7 @@ export const trackClickShopNow = (buttonLocation: string = "Hero", productName: 
 /**
  * 3. Track Checkout Page Visits (User arrives at checkout form modal)
  */
-export const trackBeginCheckout = (price: number = 37999, quantity: number = 1, variant: string = "Yellow") => {
+export const trackBeginCheckout = (price: number = 43993, quantity: number = 1, variant: string = "Yellow") => {
   // 1. Standard GA4 E-Commerce funnel event
   gtag("event", "begin_checkout", {
     currency: "INR",

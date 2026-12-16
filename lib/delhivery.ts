@@ -157,7 +157,7 @@ export async function createDelhiveryShipment(
         hsn_code: "84243000",
         cod_amount: resolvedCodAmount,
         order_date: new Date().toISOString(),
-        total_amount: Math.round(Number(amount) || 37999),
+        total_amount: Math.round(Number(amount) || 43993),
         quantity: String(Math.max(1, Number(quantity) || 1)),
         seller_name: "Promec India",
         weight: 18000 * Math.max(1, Number(quantity) || 1),

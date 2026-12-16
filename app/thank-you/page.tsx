@@ -13,7 +13,7 @@ function ThankYouContent() {
   const searchParams = useSearchParams();
   const paymentId = searchParams.get("payment_id") || searchParams.get("paymentId") || "";
   const orderId = searchParams.get("order_id") || searchParams.get("orderId") || "";
-  const amount = searchParams.get("amount") || "37999";
+  const amount = searchParams.get("amount") || "43993";
   const totalAmountParam = searchParams.get("total_amount") || amount;
   const codBalance = searchParams.get("cod_balance") || "0";
   const method = searchParams.get("method") || "PREPAID";
@@ -49,7 +49,7 @@ function ThankYouContent() {
   }, [searchParams]);
 
   useEffect(() => {
-    const numericAmount = Number(amount) || 37999;
+    const numericAmount = Number(amount) || 43993;
 
     // Trigger deduplicated Meta Pixel + GA4 + GTM Purchase Event
     trackPurchase({

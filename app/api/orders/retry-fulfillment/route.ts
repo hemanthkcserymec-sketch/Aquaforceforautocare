@@ -16,10 +16,10 @@ export async function POST(req: Request) {
       pincode = "110006",
       product = "Cordless AquaForce\u00ae 1400 High-pressure Washer System (Yellow)",
       quantity = 1,
-      amount = 37999,
+      amount = 43993,
       paymentMode = "COD",
-      codAmount = 34199,
-      advanceAmount = 3800,
+      codAmount = 39594,
+      advanceAmount = 4399,
     } = body;
 
     const shipmentResult = await createDelhiveryShipment({
