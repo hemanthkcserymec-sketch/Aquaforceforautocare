@@ -6983,7 +6983,7 @@ interface CheckoutSubmitOptions {
                           src={img}
                           alt={`Thumbnail ${idx + 1}`}
                           fill
-                          quality={100}
+                          quality={75}
                           sizes="120px"
                           className="object-contain p-1"
                         />

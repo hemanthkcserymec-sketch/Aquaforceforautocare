@@ -193,9 +193,9 @@ export default function UseCase() {
     <section
       id="use-cases"
       ref={containerRef}
-      className="relative w-full min-h-screen flex flex-col justify-center py-10 lg:py-12 bg-white bg-[linear-gradient(to_right,#f1f5f9_1px,transparent_1px),linear-gradient(to_bottom,#f1f5f9_1px,transparent_1px)] bg-[size:3rem_3rem] overflow-hidden"
+      className="relative w-full lg:min-h-screen lg:flex lg:flex-col lg:justify-center py-6 sm:py-8 lg:py-12 bg-white bg-[linear-gradient(to_right,#f1f5f9_1px,transparent_1px),linear-gradient(to_bottom,#f1f5f9_1px,transparent_1px)] bg-[size:3rem_3rem] overflow-hidden"
     >
-      <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-8 lg:px-[80px] flex flex-col justify-between h-auto lg:h-full lg:max-h-[860px] my-auto">
+      <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-8 lg:px-[80px] flex flex-col justify-between h-auto lg:h-full lg:max-h-[860px] lg:my-auto">
         {/* Section Header */}
         <div className="text-center max-w-4xl mx-auto shrink-0 mb-5 sm:mb-8 lg:mb-6">
           {/* Eyebrow Badge */}

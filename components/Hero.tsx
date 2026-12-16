@@ -103,7 +103,7 @@ export default function Hero() {
         {/* Desktop Background Image */}
         <div className="hidden sm:block absolute inset-0 z-0">
           <Image
-            src="/aquaforceforautocare/images/Hero%20section%20Images/1.webp?v=20261216"
+            src="/aquaforceforautocare/images/Hero%20section%20Images/1.webp?v=20261216-2"
             alt="Aquaforce 1400 Cordless Portable Pressure Washer car wash outdoor"
             fill
             priority
@@ -247,7 +247,7 @@ export default function Hero() {
         <div className="sm:hidden absolute inset-0 z-0">
           {(mountedSlides.includes(1) || currentSlide === 1) && (
             <Image
-              src="/aquaforceforautocare/images/Hero%20section%20Images/2.1.webp"
+              src="/aquaforceforautocare/images/Hero%20section%20Images/2.1.webp?v=20261216-2"
               alt="Aquaforce 1400 Promotional Launch Offer 26% OFF"
               fill
               quality={82}
@@ -404,7 +404,7 @@ export default function Hero() {
         <div className="sm:hidden absolute inset-0 z-0">
           {(mountedSlides.includes(2) || currentSlide === 2) && (
             <Image
-              src="/aquaforceforautocare/images/Hero%20section%20Images/3.1.webp"
+              src="/aquaforceforautocare/images/Hero%20section%20Images/3.1.webp?v=20261216-2"
               alt="Aquaforce 1400 No Power No Socket"
               fill
               quality={82}
@@ -544,7 +544,7 @@ export default function Hero() {
         <div className="sm:hidden absolute inset-0 z-0">
           {(mountedSlides.includes(3) || currentSlide === 3) && (
             <Image
-              src="/aquaforceforautocare/images/Hero%20section%20Images/4.1.webp"
+              src="/aquaforceforautocare/images/Hero%20section%20Images/4.1.webp?v=20261216-2"
               alt="Aquaforce 1400 Cordless Powerful Portable Bike Washing"
               fill
               quality={82}
@@ -558,7 +558,7 @@ export default function Hero() {
         <div className="hidden sm:block absolute inset-0 z-0">
           {(mountedSlides.includes(3) || currentSlide === 3) && (
             <Image
-              src="/aquaforceforautocare/images/Hero%20section%20Images/4.webp?v=20261216"
+              src="/aquaforceforautocare/images/Hero%20section%20Images/4.webp?v=20261216-2"
               alt="Aquaforce 1400 Cordless Powerful Portable Adventure Bike Washing"
               fill
               quality={82}

@@ -35,7 +35,7 @@ const ROWS = [
 
 export default function ComparisonTable() {
   return (
-    <section id="comparison" className="pt-6 sm:pt-10 lg:pt-12 pb-6 sm:pb-10 lg:pb-14 bg-white w-full">
+    <section id="comparison" className="pt-5 sm:pt-8 lg:pt-12 pb-6 sm:pb-10 lg:pb-14 bg-white w-full">
       {/* Top Header */}
       <ScrollReveal direction="up" margin="0px" className="max-w-6xl mx-auto px-4 sm:px-6 text-center">
         {/* Eyebrow Pill Badge */}
