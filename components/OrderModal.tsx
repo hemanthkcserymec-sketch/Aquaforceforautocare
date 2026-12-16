@@ -991,7 +991,7 @@ const PRODUCT_DATA = {
         "/aquaforceforautocare/images/products/yellow/8.webp?v=20261216",
         "/aquaforceforautocare/images/products/yellow/9.webp?v=20261216",
         "/aquaforceforautocare/images/products/yellow/10.webp?v=20261216",
-        "/aquaforceforautocare/images/products/yellow/11.webp?v=20261216",
+        "/aquaforceforautocare/images/products/yellow/11.webp?v=20261216-2",
       ],
     },
     {
@@ -1009,7 +1009,7 @@ const PRODUCT_DATA = {
         "/aquaforceforautocare/images/products/blue/8.webp?v=20261216",
         "/aquaforceforautocare/images/products/blue/9.webp?v=20261216",
         "/aquaforceforautocare/images/products/blue/10.webp?v=20261216",
-        "/aquaforceforautocare/images/products/blue/11.webp?v=20261216",
+        "/aquaforceforautocare/images/products/blue/11.webp?v=20261216-2",
       ],
     },
   ],
