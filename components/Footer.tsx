@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
@@ -386,9 +386,9 @@ export default function Footer({ stickyReveal = false }: FooterProps) {
           <div className="w-full h-px bg-white/[0.14] mb-[24px] sm:mb-[26px]" />
 
           {/* 4. Sub-Footer Bottom Bar */}
-          <div className="w-full flex flex-col lg:flex-row items-center justify-between gap-[20px] sm:gap-[18px] lg:gap-[20px] text-[12.5px] text-[#a1a1aa] font-open-sans relative z-[2]">
+          <div className="w-full flex flex-col xl:flex-row items-center justify-between gap-[20px] sm:gap-[18px] xl:gap-[20px] text-[12.5px] text-[#a1a1aa] font-open-sans relative z-[2]">
             {/* Social Media Icons */}
-            <div className="order-1 lg:order-2 flex items-center justify-center gap-[24px] sm:gap-[20px] text-white sm:text-[#e4e4e7]">
+            <div className="order-1 xl:order-2 flex items-center justify-center gap-[24px] sm:gap-[20px] text-white sm:text-[#e4e4e7]">
               <a
                 href="https://www.facebook.com/promecindia"
                 target="_blank"
@@ -449,37 +449,52 @@ export default function Footer({ stickyReveal = false }: FooterProps) {
             </div>
 
             {/* Legal Links */}
-            <div className="order-2 lg:order-3 flex flex-wrap lg:flex-nowrap items-center justify-center lg:justify-end gap-x-[14px] gap-y-[10px] sm:gap-[10px] max-w-[340px] sm:max-w-none text-[12.5px] text-[#9ca3af] sm:text-[#a1a1aa]">
-              {FOOTER_POLICY_ITEMS.map((item, index) => (
-                <span key={item.label} className="inline-flex items-center gap-[14px] sm:gap-[10px]">
-                  {index > 0 && (
-                    <span
-                      className="text-white/30 sm:text-white/25 text-[11px] select-none"
-                      aria-hidden="true"
-                    >
-                      |
-                    </span>
-                  )}
-                  {item.action === "return_modal" ? (
-                    <button
-                      type="button"
-                      onClick={() => setIsReturnPolicyOpen(true)}
-                      className="hover:text-white transition-colors cursor-pointer"
-                    >
-                      {item.label}
-                    </button>
-                  ) : (
-                    <Link href={item.href} className="hover:text-white transition-colors">
-                      {item.label}
-                    </Link>
-                  )}
-                </span>
-              ))}
+            <div className="order-2 xl:order-3 w-full max-w-[340px] sm:w-auto sm:max-w-none grid grid-cols-[1fr_auto_1fr] sm:flex sm:flex-wrap xl:flex-nowrap items-center justify-center xl:justify-end gap-x-[12px] gap-y-[10px] sm:gap-[10px] text-[12.5px] text-[#9ca3af] sm:text-[#a1a1aa]">
+              {FOOTER_POLICY_ITEMS.map((item, index) => {
+                const isLastOddItem =
+                  index === FOOTER_POLICY_ITEMS.length - 1 &&
+                  FOOTER_POLICY_ITEMS.length % 2 === 1;
+                const mobileGridPlacement = isLastOddItem
+                  ? "col-span-3 justify-self-center"
+                  : index % 2 === 0
+                    ? "justify-self-end"
+                    : "justify-self-start";
+                const linkClass = `${mobileGridPlacement} hover:text-white transition-colors whitespace-nowrap`;
+
+                return (
+                  <Fragment key={item.label}>
+                    {item.action === "return_modal" ? (
+                      <button
+                        type="button"
+                        onClick={() => setIsReturnPolicyOpen(true)}
+                        className={`${linkClass} cursor-pointer`}
+                      >
+                        {item.label}
+                      </button>
+                    ) : (
+                      <Link href={item.href} className={linkClass}>
+                        {item.label}
+                      </Link>
+                    )}
+                    {index < FOOTER_POLICY_ITEMS.length - 1 && (
+                      <span
+                        className={`text-white/30 sm:text-white/25 text-[11px] select-none ${
+                          index % 2 === 0 ? "inline justify-self-center" : "hidden sm:inline"
+                        }`}
+                        aria-hidden="true"
+                      >
+                        |
+                      </span>
+                    )}
+                  </Fragment>
+                );
+              })}
             </div>
 
             {/* Copyright */}
-            <div className="order-3 lg:order-1 max-w-[320px] sm:max-w-none text-center lg:text-left text-[12px] sm:text-[12.5px] leading-[1.6] sm:leading-normal text-[#9ca3af] sm:text-[#a1a1aa] lg:whitespace-nowrap">
-              &copy; 2026 PROMEC. All rights reserved @ AMEC MOBILITY PRIVATE LIMITED
+            <div className="order-3 xl:order-1 max-w-[340px] sm:max-w-none text-center xl:text-left text-[12px] sm:text-[12.5px] leading-[1.6] sm:leading-normal text-[#9ca3af] sm:text-[#a1a1aa] xl:whitespace-nowrap">
+              &copy; 2026 PROMEC. All rights reserved{" "}
+              <span className="whitespace-nowrap">@ AMEC MOBILITY PRIVATE LIMITED</span>
             </div>
           </div>
         </motion.div>
