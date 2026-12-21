@@ -319,7 +319,6 @@ export class SupabaseOrderStore implements IOrderStore {
     const smtpConfigured = Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
     const whatsappConfigured = Boolean(process.env.AISENSY_API_KEY && order.customer?.phone);
     const missingCritical =
-      !order.fulfillment.waybill ||
       !order.fulfillment.googleSheetSynced ||
       (whatsappConfigured && !order.fulfillment.whatsappSent) ||
       (hasEmail && smtpConfigured && (!order.fulfillment.invoiceEmailSent || !order.fulfillment.emailSent));

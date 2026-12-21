@@ -17,7 +17,6 @@ function ThankYouContent() {
   const totalAmountParam = searchParams.get("total_amount") || amount;
   const codBalance = searchParams.get("cod_balance") || "0";
   const method = searchParams.get("method") || "PREPAID";
-  const waybill = searchParams.get("waybill") || "";
   const customerName = searchParams.get("name") || searchParams.get("fullName") || "";
 
   const isCod = method.toUpperCase().includes("COD") || Number(codBalance) > 0;
@@ -204,7 +203,7 @@ function ThankYouContent() {
                   unoptimized
                   className="shrink-0 w-7 h-7 object-contain"
                 />
-                Delhivery Express {waybill ? `(#${waybill})` : "(2-4 Days)"}
+                Delhivery Express (2-4 Days)
               </span>
             </div>
           </div>

@@ -1832,7 +1832,7 @@ interface CheckoutFormData {
         }
 
         // Live Delhivery Serviceability Check
-        const shipRes = await fetch(getApiPath(`/api/shiprocket/serviceability?pincode=${cleanVal}`));
+        const shipRes = await fetch(getApiPath(`/api/delhivery/serviceability?pincode=${cleanVal}`));
         const shipData = await shipRes.json();
         if (shipData.success && shipData.serviceable) {
           const codOk = shipData.cod === true;
@@ -2584,7 +2584,7 @@ interface CheckoutSubmitOptions {
           const methodLabel = isEmi
             ? `EMI on Card (${selectedEmiBankObj?.name || "Bank"} - ${selectedTenure} Months)`
             : "Credit/Debit Card";
-          window.location.href = `${targetThankYou}?payment_id=${encodeURIComponent(payId)}&order_id=${encodeURIComponent(confirmedOrderId)}&amount=${encodeURIComponent(totalPrice)}&total_amount=${encodeURIComponent(totalPrice)}&name=${encodeURIComponent(customerFullName)}&phone=${encodeURIComponent(formData.phone)}&method=${encodeURIComponent(methodLabel)}${verifyData.waybill ? `&waybill=${encodeURIComponent(verifyData.waybill)}` : ""}`;
+          window.location.href = `${targetThankYou}?payment_id=${encodeURIComponent(payId)}&order_id=${encodeURIComponent(confirmedOrderId)}&amount=${encodeURIComponent(totalPrice)}&total_amount=${encodeURIComponent(totalPrice)}&name=${encodeURIComponent(customerFullName)}&phone=${encodeURIComponent(formData.phone)}&method=${encodeURIComponent(methodLabel)}`;
         } catch (err: any) {
           console.error("Card payment verification error:", err);
           setIsVerifyingCardOtp(false);
@@ -2935,7 +2935,6 @@ interface CheckoutSubmitOptions {
         setIsProcessingPayment(false);
         setIsRedirectingToBank(false);
 
-        let generatedWaybill = "";
         let confirmedOrderId = orderData.orderId || orderData.id;
         try {
           const verifyRes = await fetch(getApiPath("/api/payments/verify"), {
@@ -2961,9 +2960,6 @@ interface CheckoutSubmitOptions {
             }),
           });
           const verifyData = await verifyRes.json();
-          if (verifyData?.waybill) {
-            generatedWaybill = verifyData.waybill;
-          }
           if (verifyData?.invoiceNumber || verifyData?.orderId) {
             confirmedOrderId = verifyData.invoiceNumber || verifyData.orderId;
           }
@@ -2976,7 +2972,7 @@ interface CheckoutSubmitOptions {
         const targetThankYou = window.location.pathname.startsWith("/aquaforceforautocare")
           ? "/aquaforceforautocare/thank-you"
           : "/thank-you";
-        window.location.href = `${targetThankYou}?payment_id=${encodeURIComponent(payId)}&order_id=${encodeURIComponent(confirmedOrderId)}&amount=${encodeURIComponent(totalPrice)}&total_amount=${encodeURIComponent(totalPrice)}&name=${encodeURIComponent(formData.fullName)}&phone=${encodeURIComponent(formData.phone)}&method=${encodeURIComponent(`${bank.name} Netbanking`)}${generatedWaybill ? `&waybill=${encodeURIComponent(generatedWaybill)}` : ""}`;
+        window.location.href = `${targetThankYou}?payment_id=${encodeURIComponent(payId)}&order_id=${encodeURIComponent(confirmedOrderId)}&amount=${encodeURIComponent(totalPrice)}&total_amount=${encodeURIComponent(totalPrice)}&name=${encodeURIComponent(formData.fullName)}&phone=${encodeURIComponent(formData.phone)}&method=${encodeURIComponent(`${bank.name} Netbanking`)}`;
       };
 
       const options: any = {
@@ -3128,8 +3124,6 @@ interface CheckoutSubmitOptions {
     setIsProcessingPayment(false);
     setIsAwaitingUpi(false);
 
-    let generatedWaybill = "";
-
     try {
       let verifyData = preVerifiedData;
       if (!verifyData?.success) {
@@ -3148,10 +3142,6 @@ interface CheckoutSubmitOptions {
         if (!verifyRes.ok || !verifyData?.success) {
           throw new Error(verifyData?.error || "Payment verification failed.");
         }
-      }
-
-      if (verifyData?.waybill) {
-        generatedWaybill = verifyData.waybill;
       }
 
       setIsCodSuccess(isCodOrder);
@@ -3174,7 +3164,7 @@ interface CheckoutSubmitOptions {
         ? "/aquaforceforautocare/thank-you"
         : "/thank-you";
       setTimeout(() => {
-        window.location.href = `${targetThankYou}?payment_id=${encodeURIComponent(payId)}&order_id=${encodeURIComponent(displayOrderId)}&amount=${encodeURIComponent(advanceAmountPaid)}&total_amount=${encodeURIComponent(totalAmount)}&cod_balance=${encodeURIComponent(codBalanceDue)}&name=${encodeURIComponent(formData.fullName)}&phone=${encodeURIComponent(formData.phone)}&method=${encodeURIComponent(isCodOrder ? "10% Cash on Delivery" : isEmiMode ? "No Cost EMI" : "Full Online Payment")}${generatedWaybill ? `&waybill=${encodeURIComponent(generatedWaybill)}` : ""}`;
+        window.location.href = `${targetThankYou}?payment_id=${encodeURIComponent(payId)}&order_id=${encodeURIComponent(displayOrderId)}&amount=${encodeURIComponent(advanceAmountPaid)}&total_amount=${encodeURIComponent(totalAmount)}&cod_balance=${encodeURIComponent(codBalanceDue)}&name=${encodeURIComponent(formData.fullName)}&phone=${encodeURIComponent(formData.phone)}&method=${encodeURIComponent(isCodOrder ? "10% Cash on Delivery" : isEmiMode ? "No Cost EMI" : "Full Online Payment")}`;
       }, 3000);
     } catch (verifyErr: any) {
       console.error("Payment verification error:", verifyErr);

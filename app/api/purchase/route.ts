@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { createDelhiveryShipment } from "@/lib/delhivery";
 
 const processedOrdersCache = new Map<string, number>();
 
@@ -64,39 +63,9 @@ export async function POST(req: Request) {
     const isCodOrder = paymentMethod === "10_PERCENT_COD" || Number(codBalance) > 0;
     const resolvedStatus = status || (isCodOrder ? "10% Advance Paid - COD Balance Pending" : "Paid & Confirmed");
 
-    // Auto-create Delhivery shipment if waybill was not already created by client
-    let resolvedWaybill = (waybill && waybill !== "AUTO_GENERATED") ? waybill : "";
-
-    if (!resolvedWaybill) {
-      try {
-        console.log(`Auto-creating Delhivery shipment for order ${orderId || "new"}...`);
-        const shipResult = await createDelhiveryShipment({
-          orderId: orderId || `ORD_${Date.now()}`,
-          fullName,
-          email,
-          phone,
-          altPhone,
-          deliveryAddress,
-          city: city || "Nagpur",
-          state: state || "Maharashtra",
-          pincode,
-          product: product || "Cordless AquaForce 1400 High-pressure Washer System",
-          quantity: quantity || 1,
-          amount: amount || 43993,
-          paymentMode: isCodOrder ? "COD" : "Pre-paid",
-          codAmount: isCodOrder ? (Number(codBalance) || (Number(amount) - Math.floor(Number(amount) * 0.1) + 149)) : 0,
-        });
-
-        if (shipResult.success && shipResult.waybill) {
-          resolvedWaybill = shipResult.waybill;
-          console.log(`Auto-created Delhivery shipment successfully! Waybill: ${resolvedWaybill}`);
-        } else {
-          console.warn("Auto-creation of Delhivery shipment failed:", shipResult.error);
-        }
-      } catch (shipErr) {
-        console.error("Error auto-creating Delhivery shipment in /api/purchase:", shipErr);
-      }
-    }
+    // Shipments & Delhivery AWBs are created manually upon dispatch
+    const resolvedWaybill =
+      waybill && waybill !== "AUTO_GENERATED" && waybill !== "PENDING" ? waybill : "";
 
     const payload = {
       type: "PURCHASE",
@@ -106,8 +75,8 @@ export async function POST(req: Request) {
       paymentMethod: paymentMethod || (isCodOrder ? "10% Cash on Delivery" : "Full Online Payment"),
       advanceAmount: Number(advanceAmount) || (isCodOrder ? Math.floor(Number(amount) * 0.1) : Number(amount)),
       codBalance: isCodOrder ? (Number(codBalance) || (Number(amount) - Math.floor(Number(amount) * 0.1) + 149)) : 0,
-      waybill: resolvedWaybill || "AUTO_GENERATED",
-      delhiveryWaybill: resolvedWaybill || "AUTO_GENERATED",
+      waybill: resolvedWaybill || "PENDING",
+      delhiveryWaybill: resolvedWaybill || "PENDING",
       fullName,
       email: email || "N/A",
       phone,

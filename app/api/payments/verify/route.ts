@@ -211,7 +211,6 @@ export async function POST(req: Request) {
       let shipmentId = order.fulfillment?.shipmentId || "";
       const hasEmail = Boolean(order.customer?.email?.includes("@"));
       const needsRecovery =
-        !order.fulfillment?.waybill ||
         !order.fulfillment?.googleSheetSynced ||
         !order.fulfillment?.whatsappSent ||
         (hasEmail && (!order.fulfillment?.invoiceEmailSent || !order.fulfillment?.emailSent));

@@ -261,7 +261,7 @@ export function generateInvoiceEmailHtml({
           <tr>
             <td style="padding:8px;border-right:1px solid #64748b;border-bottom:1px solid #64748b;">
               <div style="font-size:9.5px;color:#64748b;">Dispatch Doc No.</div>
-              <span style="font-family:monospace;">${escapeHtml(invoice.waybill || "Generating")}</span>
+              <span style="font-family:monospace;">${escapeHtml(invoice.waybill || "Pending Dispatch")}</span>
             </td>
             <td style="padding:8px;border-bottom:1px solid #64748b;">
               <div style="font-size:9.5px;color:#64748b;">Delivery Note Date</div>

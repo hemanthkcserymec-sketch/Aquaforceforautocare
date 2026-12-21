@@ -1,5 +1,4 @@
 import { orderStore } from "./orderStore";
-import { createDelhiveryShipment } from "./delhivery";
 import { generateAndSendRazorpayInvoice } from "./razorpayInvoiceService";
 import { ensureOrderInvoiceNumber } from "./orderSequence";
 import nodemailer from "nodemailer";
@@ -156,7 +155,6 @@ async function executeOrderFulfillmentInternal(
 
     let resolvedWaybill = order.fulfillment.waybill || "";
     let resolvedShipmentId = order.fulfillment.shipmentId || "";
-    let fulfillmentError = "";
     let googleSheetSuccess = Boolean(order.fulfillment.googleSheetSynced);
     let emailSuccess = Boolean(order.fulfillment.emailSent);
     let invoiceEmailSuccess = Boolean(order.fulfillment.invoiceEmailSent);
@@ -401,7 +399,7 @@ async function executeOrderFulfillmentInternal(
           to: order.customer.email,
           subject: `Order Confirmed: ${resolvedProductName} [${displayOrderId}]`,
           attachments,
-          text: `Dear ${order.customer.fullName},\n\nYour order ${displayOrderId} for ${resolvedProductName} (₹${formattedAmount}) has been confirmed!\n\nDelivery Address: ${order.customer.shippingAddress}, ${order.customer.city}, ${order.customer.state} - ${order.customer.pincode}\nWaybill/Tracking: ${resolvedWaybill || "Generating shortly"}\n\nThank you for choosing PROMEC India.`,
+          text: `Dear ${order.customer.fullName},\n\nYour order ${displayOrderId} for ${resolvedProductName} (₹${formattedAmount}) has been confirmed!\n\nDelivery Address: ${order.customer.shippingAddress}, ${order.customer.city}, ${order.customer.state} - ${order.customer.pincode}\nWaybill/Tracking: ${resolvedWaybill || "Shared upon dispatch"}\n\nThank you for choosing PROMEC India.`,
           html: `
             <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff;">
               <div style="text-align: center; padding-bottom: 20px; border-bottom: 2px solid #0066cc;">
@@ -481,73 +479,7 @@ async function executeOrderFulfillmentInternal(
       }
     }
 
-    // Stage 2: Atomic Delhivery Shipment Creation -> Google Sheet Sync
-    if (!resolvedWaybill || options?.force) {
-      const canCreateCourier = options?.force
-        ? true
-        : await orderStore.claimDelhiveryLock(order.id);
-      if (!canCreateCourier) {
-        console.log(
-          `[Fulfillment] Delhivery creation already claimed/completed for ${displayOrderId}.`
-        );
-        const refreshed = await orderStore.getOrderById(order.id);
-        resolvedWaybill = refreshed?.fulfillment?.waybill || "";
-        resolvedShipmentId = refreshed?.fulfillment?.shipmentId || resolvedWaybill;
-      } else {
-        try {
-          try {
-            const shipResult = await withTimeout(
-              createDelhiveryShipment({
-                orderId: displayOrderId,
-                fullName: order.customer.fullName,
-                email: order.customer.email,
-                phone: order.customer.phone,
-                altPhone: order.customer.altPhone,
-                deliveryAddress: order.customer.shippingAddress,
-                city: order.customer.city,
-                state: order.customer.state,
-                pincode: order.customer.pincode,
-                product: `${resolvedProductName} (${primaryItem.color || "Yellow"})`,
-                quantity: primaryItem.quantity,
-                amount: finalTotalInINR,
-                paymentMode: isCod ? "COD" : "Pre-paid",
-                codAmount: codBalance,
-                advanceAmount,
-              }),
-              12000,
-              "Delhivery"
-            );
-
-            if (shipResult.success && shipResult.waybill) {
-              resolvedWaybill = String(shipResult.waybill);
-              resolvedShipmentId = String(shipResult.waybill);
-              fulfillmentError = "";
-              console.log(`[Fulfillment] Delhivery shipment manifested: ${resolvedWaybill}`);
-            } else {
-              fulfillmentError = shipResult.error || "No waybill generated";
-              console.warn("[Fulfillment] Delhivery creation notice:", fulfillmentError);
-            }
-          } catch (shipErr: any) {
-            fulfillmentError = shipErr?.message || "Delhivery API call failed";
-            console.warn("[Fulfillment] Delhivery note:", fulfillmentError);
-          }
-        } finally {
-          await orderStore
-            .markDelhiveryResult(
-              order.id,
-              Boolean(resolvedWaybill),
-              resolvedWaybill
-                ? {
-                    waybill: resolvedWaybill,
-                    shipmentId: resolvedShipmentId,
-                  }
-                : undefined
-            )
-            .catch(() => {});
-        }
-      }
-    }
-
+    // Stage 2: Google Sheet Sync (Delhivery shipments & AWBs are created manually upon dispatch)
     const sheetUrl =
       process.env.GOOGLE_SHEET_PURCHASE_URL ||
       process.env.GOOGLE_SHEET_MAIN_URL ||
@@ -671,7 +603,7 @@ async function executeOrderFulfillmentInternal(
     });
 
     const finalWaybill = resolvedWaybill || latestOrder.fulfillment?.waybill || "";
-    const finalStatus = finalWaybill ? "completed" : "failed";
+    const finalStatus = "completed";
 
     await orderStore.completeFulfillment(order.id, {
       status: finalStatus,
@@ -683,7 +615,6 @@ async function executeOrderFulfillmentInternal(
       smsSent: smsSuccess || Boolean(latestOrder.fulfillment?.smsSent),
       whatsappSent: whatsappSuccess || Boolean(latestOrder.fulfillment?.whatsappSent),
       invoiceGenerated: invoiceSuccess || Boolean(latestOrder.fulfillment?.invoiceGenerated),
-      error: finalWaybill ? undefined : fulfillmentError || "Delhivery shipment not created",
     });
 
     return {
@@ -698,7 +629,6 @@ async function executeOrderFulfillmentInternal(
       whatsappSent: whatsappSuccess,
       emailSent: emailSuccess,
       smsSent: smsSuccess,
-      error: finalWaybill ? undefined : fulfillmentError || undefined,
     };
   } catch (err: any) {
     await orderStore
