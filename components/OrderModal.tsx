@@ -7225,7 +7225,7 @@ interface CheckoutSubmitOptions {
                             <div className="pt-1">
                               For business use, please purchase our Commercial Model:{" "}
                               <a
-                                href="https://promectools.in/aquaforceforgigworkers"
+                                href="https://www.promectools.in/aquaforceforservicepartner"
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="font-bold text-[#0066cc] hover:text-[#004d99] hover:underline inline-flex items-center gap-0.5"

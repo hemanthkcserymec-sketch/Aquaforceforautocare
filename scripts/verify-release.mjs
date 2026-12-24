@@ -125,7 +125,7 @@ function runStaticChecks() {
 
   // 1d. Guard against Header Categories hover+click collision
   const headerSrc = fs.readFileSync(path.join(ROOT, "components", "Header.tsx"), "utf8");
-  if (!headerSrc.includes("categoriesPinnedRef") || !headerSrc.includes("https://www.promectools.in/aquaforceforgigworkers")) {
+  if (!headerSrc.includes("categoriesPinnedRef") || !headerSrc.includes("https://www.promectools.in/aquaforceforservicepartner")) {
     fail("Header.tsx missing categoriesPinnedRef hover/click guard or Service Partners link");
   } else {
     pass("Header.tsx Categories dropdown guard & cross-page navigation verified");

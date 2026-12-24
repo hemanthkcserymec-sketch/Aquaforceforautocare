@@ -35,7 +35,7 @@ const CATEGORY_ITEMS = [
   {
     name: "Service Partners",
     desc: "Delivery & rider partners",
-    href: "https://www.promectools.in/aquaforceforgigworkers",
+    href: "https://www.promectools.in/aquaforceforservicepartner",
     icon: Bike,
   },
   {

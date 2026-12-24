@@ -4,28 +4,36 @@
       "source": "/",
       "destination": "/aquaforceforautocare",
       "permanent": false
+    },
+    {
+      "source": "/aquaforceforgigworkers",
+      "destination": "/aquaforceforservicepartner",
+      "permanent": true
+    },
+    {
+      "source": "/aquaforceforgigworkers/:path*",
+      "destination": "/aquaforceforservicepartner/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/servicepartner",
+      "destination": "/aquaforceforservicepartner",
+      "permanent": true
+    },
+    {
+      "source": "/servicepartner/:path*",
+      "destination": "/aquaforceforservicepartner/:path*",
+      "permanent": true
     }
   ],
   "rewrites": [
     {
-      "source": "/aquaforceforgigworkers",
-      "destination": "https://aquaforceforgigworkers.vercel.app/aquaforceforgigworkers"
-    },
-    {
-      "source": "/aquaforceforgigworkers/:path*",
-      "destination": "https://aquaforceforgigworkers.vercel.app/aquaforceforgigworkers/:path*"
-    },
-    {
       "source": "/aquaforceforservicepartner",
-      "destination": "https://aquaforceforgigworkers.vercel.app/aquaforceforgigworkers"
+      "destination": "https://aquaforceforgigworkers.vercel.app/aquaforceforservicepartner"
     },
     {
       "source": "/aquaforceforservicepartner/:path*",
-      "destination": "https://aquaforceforgigworkers.vercel.app/aquaforceforgigworkers/:path*"
-    },
-    {
-      "source": "/servicepartner",
-      "destination": "https://aquaforceforgigworkers.vercel.app/aquaforceforgigworkers"
+      "destination": "https://aquaforceforgigworkers.vercel.app/aquaforceforservicepartner/:path*"
     },
     {
       "source": "/aquaforceforhomecare",

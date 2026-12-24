@@ -64,7 +64,7 @@ export async function fetchFederatedGigOrdersByPhone(
     success?: boolean;
     orders?: PromecOrder[];
   }>(
-    `${GIG_WORKERS_ORIGIN}/aquaforceforgigworkers/api/account/orders?phone=${encodeURIComponent(
+    `${GIG_WORKERS_ORIGIN}/aquaforceforservicepartner/api/account/orders?phone=${encodeURIComponent(
       cleanPhone
     )}`
   );
@@ -80,7 +80,7 @@ export async function fetchFederatedGigOrderById(
     order?: PromecOrder;
     tracking?: unknown;
   }>(
-    `${GIG_WORKERS_ORIGIN}/aquaforceforgigworkers/api/account/orders?orderId=${encodeURIComponent(
+    `${GIG_WORKERS_ORIGIN}/aquaforceforservicepartner/api/account/orders?orderId=${encodeURIComponent(
       orderId
     )}`
   );
@@ -97,7 +97,7 @@ export async function cancelFederatedGigOrder(
 ): Promise<{ success: boolean; order?: PromecOrder; message?: string; error?: string; status: number } | null> {
   try {
     const res = await fetch(
-      `${GIG_WORKERS_ORIGIN}/aquaforceforgigworkers/api/account/orders/${encodeURIComponent(
+      `${GIG_WORKERS_ORIGIN}/aquaforceforservicepartner/api/account/orders/${encodeURIComponent(
         orderId
       )}/cancel`,
       {
@@ -135,7 +135,7 @@ export async function fetchFederatedGigDisputes(params: {
     success?: boolean;
     disputes?: PromecDispute[];
   }>(
-    `${GIG_WORKERS_ORIGIN}/aquaforceforgigworkers/api/account/disputes?${qs}`
+    `${GIG_WORKERS_ORIGIN}/aquaforceforservicepartner/api/account/disputes?${qs}`
   );
   return data?.success && Array.isArray(data.disputes) ? data.disputes : [];
 }
@@ -162,7 +162,7 @@ export async function createFederatedGigDispute(
 ): Promise<{ success: boolean; caseId?: string; dispute?: PromecDispute; message?: string; error?: string; status: number } | null> {
   try {
     const res = await fetch(
-      `${GIG_WORKERS_ORIGIN}/aquaforceforgigworkers/api/account/disputes`,
+      `${GIG_WORKERS_ORIGIN}/aquaforceforservicepartner/api/account/disputes`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -187,7 +187,7 @@ export async function fetchFederatedGigProfile(
     success?: boolean;
     profile?: Record<string, unknown>;
   }>(
-    `${GIG_WORKERS_ORIGIN}/aquaforceforgigworkers/api/account/profile?phone=${encodeURIComponent(
+    `${GIG_WORKERS_ORIGIN}/aquaforceforservicepartner/api/account/profile?phone=${encodeURIComponent(
       cleanPhone
     )}`
   );

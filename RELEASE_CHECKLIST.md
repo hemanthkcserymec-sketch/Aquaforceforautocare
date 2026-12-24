@@ -14,7 +14,7 @@ No code or asset change may be pushed/deployed to production (`promectools.in/aq
   - **BULK INQUIRY** (Hero slides 1–4) → `/inquiryform`
   - **Header → Categories**:
     - `Autocare` → `/aquaforceforautocare`
-    - `Service Partners` → `https://www.promectools.in/aquaforceforgigworkers`
+    - `Service Partners` → `https://www.promectools.in/aquaforceforservicepartner`
     - `Home Care` → `/inquiryform?category=Home+Care`
     - `Corporate & Facility Care` → `/inquiryform?category=Corporate+%26+Facility+Care`
   - **My Account** → Unified PROMEC Master Account

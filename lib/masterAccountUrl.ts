@@ -59,8 +59,8 @@ export function resolveAccountReturnUrl(): string {
         refUrl.pathname.startsWith("/account/") ||
         refUrl.pathname === "/aquaforceforautocare/account" ||
         refUrl.pathname.startsWith("/aquaforceforautocare/account/") ||
-        refUrl.pathname === "/aquaforceforgigworkers/account" ||
-        refUrl.pathname.startsWith("/aquaforceforgigworkers/account/");
+        refUrl.pathname === "/aquaforceforservicepartner/account" ||
+        refUrl.pathname.startsWith("/aquaforceforservicepartner/account/");
       const isAllowedHost =
         refUrl.hostname.includes("promectools.in") ||
         refUrl.hostname.includes("vercel.app") ||

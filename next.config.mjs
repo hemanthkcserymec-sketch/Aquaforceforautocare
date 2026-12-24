@@ -110,6 +110,30 @@ const nextConfig = {
         permanent: false,
       },
       {
+        source: "/aquaforceforgigworkers",
+        destination: "/aquaforceforservicepartner",
+        basePath: false,
+        permanent: true,
+      },
+      {
+        source: "/aquaforceforgigworkers/:path*",
+        destination: "/aquaforceforservicepartner/:path*",
+        basePath: false,
+        permanent: true,
+      },
+      {
+        source: "/servicepartner",
+        destination: "/aquaforceforservicepartner",
+        basePath: false,
+        permanent: true,
+      },
+      {
+        source: "/servicepartner/:path*",
+        destination: "/aquaforceforservicepartner/:path*",
+        basePath: false,
+        permanent: true,
+      },
+      {
         source: "/:path((?!aquaforceforautocare|aquaforceforgigworkers|aquaforceforservicepartner|servicepartner|_next|favicon.ico).+)",
         destination: "/aquaforceforautocare/:path*",
         basePath: false,
@@ -121,28 +145,13 @@ const nextConfig = {
     return {
       beforeFiles: [
         {
-          source: "/aquaforceforgigworkers",
-          destination: "https://aquaforceforgigworkers.vercel.app/aquaforceforgigworkers",
-          basePath: false,
-        },
-        {
-          source: "/aquaforceforgigworkers/:path*",
-          destination: "https://aquaforceforgigworkers.vercel.app/aquaforceforgigworkers/:path*",
-          basePath: false,
-        },
-        {
           source: "/aquaforceforservicepartner",
-          destination: "https://aquaforceforgigworkers.vercel.app/aquaforceforgigworkers",
+          destination: "https://aquaforceforgigworkers.vercel.app/aquaforceforservicepartner",
           basePath: false,
         },
         {
           source: "/aquaforceforservicepartner/:path*",
-          destination: "https://aquaforceforgigworkers.vercel.app/aquaforceforgigworkers/:path*",
-          basePath: false,
-        },
-        {
-          source: "/servicepartner",
-          destination: "https://aquaforceforgigworkers.vercel.app/aquaforceforgigworkers",
+          destination: "https://aquaforceforgigworkers.vercel.app/aquaforceforservicepartner/:path*",
           basePath: false,
         },
       ],
