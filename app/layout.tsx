@@ -150,7 +150,8 @@ export default function RootLayout({
           }
           html.promec-preloader-done,
           html.promec-preloader-done body {
-            overflow: auto !important;
+            overflow-x: clip !important;
+            overflow-y: visible !important;
           }
         ` }} />
       </head>
